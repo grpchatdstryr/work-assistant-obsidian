@@ -1,0 +1,108 @@
+# Work Assistant for Obsidian
+
+A calm kanban board for your work, right in your vault. Every card is a normal Markdown note, and the board wears your theme.
+
+![The board](docs/board.png)
+
+It is the [Work Assistant](https://github.com/grpchatdstryr/work-assistant) board, rebuilt as an Obsidian plugin. Both use the same files, so a Work Assistant folder opens here as it is, and the other way around.
+
+## What it does
+
+- **Board:** six columns, drag with a mouse or a finger, priority, energy, due dates, tags with colors and icons.
+- **Today:** a short list for the day in the side panel. Tomorrow, later and stale keep the rest quiet.
+- **Timeline:** every due date on one strip, from a week to a year. Drag a card onto a day to set its date.
+- **Quick add:** press N, type `fix vpn fri, bug, high`, done.
+- **Inbox and parked ideas:** get a thought out of your head in one line, sort it later.
+- **People:** who you work with on each board. Type `@` in a card to name someone.
+- **Looking back:** weekly review, wins, a daily summary, and a "What I did" report to paste anywhere.
+- **Focus:** one card, its next step, and a timer.
+- **Notes and cards link both ways:** type `[[` in a card to link a note. Notes that link to a card show up on it.
+- **AI helpers, if you want them:** cards keep a handoff and a trail of why things changed. The plugin itself never talks to an AI.
+
+![A card](docs/card.png)
+
+## Install by hand
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the latest release into a folder named `work-assistant`.
+2. In Obsidian: Settings, Community plugins, turn them on, then click the folder icon next to "Installed plugins". Drop the `work-assistant` folder in there.
+3. Click the reload icon next to it and switch on **Work Assistant**.
+4. Click the board icon in the bar on the left.
+
+It needs Obsidian 1.8.7 or newer, and works on computers, phones and tablets.
+
+## Your files
+
+Everything lives in one folder, `Work Assistant` unless you change it:
+
+```
+Work Assistant/
+  boards/
+    house/
+      board.md          the board: name, about text, today list, tag colors
+      cards/            one note per card
+      people/           one note per person
+      inbox/            one note per thought
+  trash/                deleted boards wait here
+```
+
+A card:
+
+```markdown
+---
+id: tmx1k2abc
+title: Call the plumber
+status: ready
+priority: high
+tags: [home]
+due: 2026-12-24
+next: Find the number
+---
+
+What you know so far.
+
+## done when
+
+The sink is dry.
+```
+
+The plugin changes only the lines it has to. Properties and text it doesn't know stay exactly as you wrote them.
+
+## Keys
+
+On the board: `N` new card, `B` inbox, `P` park an idea, `/` search, `T` timeline, `?` all keys. On a card you point at: `D` done, `A` archive, `Shift` `D` delete. All with undo.
+
+Every action is also a command, so you can give it your own key in Settings, Hotkeys. No keys are set for you. A set that works well:
+
+| Command | Key on a Mac | Key on Windows |
+| --- | --- | --- |
+| Open the board | `⌥ ⌘ B` | `Ctrl Alt B` |
+| Quick add a card | `⌥ ⌘ N` | `Ctrl Alt N` |
+| Inbox: write down a thought | `⌥ ⌘ I` | `Ctrl Alt I` |
+| Make a card from the selection | `⌥ ⌘ C` | `Ctrl Alt C` |
+
+## The daily note
+
+Off until you switch it on in the settings. It keeps today's cards as links in a small block in your daily note. It only ever changes the text between its own two marker lines.
+
+## Privacy
+
+No account, no tracking, no network. The plugin reads and writes files in your vault and nothing else.
+
+## Working on it
+
+```
+npm install
+npm run dev      build while you edit
+npm test         the file format, saving, quick add, reports
+npm run lint
+npm run build
+node scripts/sample.mjs ../try-vault      a small vault to try it in
+```
+
+**Staying in step with Work Assistant.** Put a copy of it next to this folder and run `WA=../work-assistant npm test`. The test runs Work Assistant's own code next to this one. It checks that both read the same words the same way in quick add, and that each can read and save the other's files with nothing lost. When Work Assistant changes its files or its quick add, that test fails and says where.
+
+**A release:** change the version in `manifest.json`, `package.json` and `versions.json` (`npm version patch` does it), then push a tag with that same number. GitHub builds it and makes the release.
+
+## License
+
+MIT. Icons are [Lucide](https://lucide.dev), which Obsidian ships.

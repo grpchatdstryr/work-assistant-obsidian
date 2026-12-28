@@ -102,6 +102,7 @@ export abstract class Popup extends Modal {
 	}
 	override onOpen(): void {
 		this.plugin.popups.add(this);
+		this.plugin.look(this.modalEl, this.plugin.board);
 	}
 	override onClose(): void {
 		this.plugin.popups.delete(this);

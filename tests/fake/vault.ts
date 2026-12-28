@@ -74,27 +74,27 @@ export class Vault extends Events {
 	}
 }
 export function makeApp(vault = new Vault()): any {
-	const links = (from: string) => { void from; return {}; };
 	const base = (l: string) => l.split('#')[0]!.replace(/\.md$/, '');
 	const app: any = {
 		vault, scope: {},
 		metadataCache: Object.assign(new Events(), {
 			getFirstLinkpathDest: (l: string) => { const n = base(l); return vault.getFileByPath(`${n}.md`) ?? vault.getMarkdownFiles().find(f => f.basename === n) ?? null; },
 			fileToLinktext: (f: TFile) => (vault.getMarkdownFiles().filter(x => x.basename === f.basename).length > 1 ? f.path.replace(/\.md$/, '') : f.basename),
-			get resolvedLinks() {
-				const out: Record<string, Record<string, number>> = {};
-				for (const f of vault.getMarkdownFiles()) {
-					const o: Record<string, number> = (out[f.path] = {});
-					for (const m of (vault.data.get(f.path) ?? '').matchAll(/\[\[([^\]|]+)/g)) { const t = app.metadataCache.getFirstLinkpathDest(m[1]!); if (t) o[t.path] = (o[t.path] ?? 0) + 1; }
-				}
-				return out;
-			},
 		}),
 		fileManager: {
 			trashFile: async (f: TAbstractFile) => { await vault.drop(f); return true; },
 			renameFile: (f: TAbstractFile, p: string) => vault.rename(f, p),
 		},
 	};
-	void links;
+	Object.defineProperty(app.metadataCache, 'resolvedLinks', {
+		get: () => {
+				const out: Record<string, Record<string, number>> = {};
+				for (const f of vault.getMarkdownFiles()) {
+					const o: Record<string, number> = (out[f.path] = {});
+					for (const m of (vault.data.get(f.path) ?? '').matchAll(/\[\[([^\]|]+)/g)) { const t = app.metadataCache.getFirstLinkpathDest(m[1]!); if (t) o[t.path] = (o[t.path] ?? 0) + 1; }
+				}
+				return out;
+		},
+	});
 	return app;
 }

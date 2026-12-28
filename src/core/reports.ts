@@ -101,6 +101,7 @@ export function reviewAnchor(): Date {
 }
 export const reviewDue = (b: Board): boolean => {
 	const a = reviewAnchor().getTime();
-	return Date.now() - a < 3.5 * DAY && b.lastReview < a;
+	/* a board that is newer than that has no week to look back on yet */
+	return Date.now() - a < 3.5 * DAY && b.lastReview < a && b.created < a;
 };
 export const dueLabel = fmtD;

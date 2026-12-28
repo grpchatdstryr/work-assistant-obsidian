@@ -148,9 +148,14 @@ export class BoardView extends ItemView {
 		on([], 'b', () => p.openInbox());
 		on([], 'p', () => p.openPark(true));
 		on([], 't', () => this.toggleTimeline());
-		on([], '/', () => this.focusSearch());
 		on(['Mod'], 'f', () => this.focusSearch());
-		on(['Shift'], '?', () => p.openKeys());
+		/* these two sit on different keys around the world, so any shift is fine */
+		for (const [key, fn] of [['/', () => this.focusSearch()], ['?', () => p.openKeys()]] as const)
+			sc.register(null, key, e => {
+				if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || inBox(e.target) || p.drag.active) return;
+				fn();
+				return false;
+			});
 		on([], 'd', act(id => void p.act.move(id, 'done')));
 		on([], 'a', act(id => void p.act.archive(id)));
 		on(['Shift'], 'd', act(id => void p.act.remove(id)));
@@ -404,7 +409,7 @@ export class BoardView extends ItemView {
 		const p = this.plugin;
 		const m = new Menu();
 		const only = this.local('only') === '1';
-		m.addItem(i => i.setTitle('Timeline').setIcon('chart-no-axes-gantt').setChecked(this.local('time') !== '0').setSection('show').onClick(() => this.toggleTimeline()));
+		m.addItem(i => i.setTitle('Timeline').setIcon('calendar-range').setChecked(this.local('time') !== '0').setSection('show').onClick(() => this.toggleTimeline()));
 		m.addItem(i => i.setTitle('Today only').setIcon('sun').setChecked(only).setSection('show').onClick(() => this.toggleTodayOnly()));
 		m.addItem(i => i.setTitle('Side panel: today, people').setIcon('panel-right').setChecked(p.sideOpen()).setSection('show').onClick(() => void p.toggleSide()));
 		const h = this.hidden;

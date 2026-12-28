@@ -194,7 +194,7 @@ export const ICON_WORDS: Record<string, string> = {
 	"trending-up": "diagram graph visualization data analytics",
 	"trending-down": "diagram graph visualization data analytics",
 	"chart-pie": "diagram graph visualization data analytics",
-	"chart-no-axes-gantt": "diagram graph visualization data analytics",
+	"calendar-range": "diagram graph visualization data analytics",
 	"table-2": "spreadsheet grid csv xls xlsx",
 	"columns-3": "lines list queue preview parallel",
 	"list-checks": "text typography typesetting formatting writing",

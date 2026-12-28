@@ -105,8 +105,8 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 	};
 	let hasCol = false;
 	const quotes: string[] = [];
-	const s = raw.replace(/"([^"]*)"?/g, (_, x: string) => `\u0001${quotes.push(x) - 1}\u0002`);
-	const unq = (x: string) => x.replace(/\u0001(\d+)\u0002/g, (_, i: string) => quotes[Number(i)] ?? '');
+	const s = raw.replace(/"([^"]*)"?/g, (_, x: string) => `\uE000${quotes.push(x) - 1}\uE001`);
+	const unq = (x: string) => x.replace(/\uE000(\d+)\uE001/g, (_, i: string) => quotes[Number(i)] ?? '');
 	const kid = (k: string, t: string) => `${k}:${t.toLowerCase()}`;
 	const st = (): State => ({ due: !!r.due, status: hasCol, energy: !!r.energy, pri: r.high ? 'high' : r.med ? 'med' : r.low ? 'low' : '' });
 	/* ok() says whether a token can be taken now, take() records it */

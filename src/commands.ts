@@ -4,7 +4,7 @@
 import { FuzzySuggestModal, SuggestModal } from 'obsidian';
 import type { Editor, TFile } from 'obsidian';
 import type WorkAssistantPlugin from './main';
-import type { Board, Card, Energy, Status } from './core/types';
+import type { Board, Card, Energy } from './core/types';
 import { COLS, colName } from './core/types';
 import { parseDate } from './core/quickadd';
 import { WD, addD, fmtDate, today0 } from './core/dates';
@@ -136,7 +136,7 @@ export function addCommands(plugin: WorkAssistantPlugin): void {
 	cmd('new-card', 'New card with all fields', 'file-plus', () => plugin.newCard());
 	cmd('inbox', 'Inbox: write down a thought', 'inbox', () => plugin.openInbox());
 	cmd('park-idea', 'Park an idea', 'lightbulb', () => plugin.openPark(true));
-	cmd('parking-lot', 'Open the parking lot', 'circle-parking', () => plugin.openPark());
+	cmd('parking-lot', 'Open the parking lot', 'lightbulb', () => plugin.openPark());
 	cmd('add-person', 'Add a person', 'user-plus', () => plugin.board && plugin.openPerson(plugin.board.id, null));
 	plugin.addCommand({
 		id: 'card-from-selection',
@@ -216,7 +216,7 @@ export function addCommands(plugin: WorkAssistantPlugin): void {
 	/* only while a board is on screen */
 	const seen = () => has() && !!plugin.boardView();
 	cmd('search', 'Search or filter cards', 'search', () => plugin.boardView()?.focusSearch(), seen);
-	cmd('toggle-timeline', 'Show or hide the timeline', 'chart-no-axes-gantt', () => plugin.boardView()?.toggleTimeline(), seen);
+	cmd('toggle-timeline', 'Show or hide the timeline', 'calendar-range', () => plugin.boardView()?.toggleTimeline(), seen);
 	cmd('today-only', 'Today only on or off', 'sun', () => plugin.boardView()?.toggleTodayOnly(), seen);
 	cmd('low-energy', 'Low energy cards only, on or off', 'battery-low', () => plugin.boardView()?.toggleFilter('e', 'low'), seen);
 	cmd('high-only', 'High priority cards only, on or off', 'flame', () => plugin.boardView()?.toggleFilter('p', 'high'), seen);

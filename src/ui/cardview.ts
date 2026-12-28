@@ -12,6 +12,8 @@ import { LinkPicker, linkChips, parts, plain, preview, renderLine } from './text
 import { tagPill } from './tags';
 import { ENERGY } from './editor';
 
+/** What each card on screen was drawn from. */
+const drawn = new WeakMap<HTMLElement, string>();
 /** Changes when anything drawn on the card changes, so cards that stay the same are not drawn again. */
 export const cardKey = (plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean, day: string): string =>
 	[
@@ -123,7 +125,10 @@ function nextLine(plugin: WorkAssistantPlugin, el: HTMLElement, t: Card, b: Boar
 	icon(p, 'arrow-right');
 	const s = p.createSpan({ cls: 'wa-next-text' });
 	if (t.next) renderLine(plugin, s, bare(t.next) || t.next, b, t.path);
-	else s.setText('Add a next step');
+	else {
+		s.setText('Add a next step');
+		setTooltip(p, 'Add a next step');
+	}
 	p.addEventListener('click', e => {
 		if (plugin.drag.quiet || inBox(e.target)) return;
 		e.stopPropagation();
@@ -149,7 +154,7 @@ export function editNext(plugin: WorkAssistantPlugin, p: HTMLElement, id: string
 		over = true;
 		pick.hide();
 		delete card.dataset.editing;
-		card.dataset.key = '';
+		drawn.delete(card);
 		const v = i.value.trim();
 		const now = plugin.store.cards.get(id);
 		if (!ok || !now || v === now.next) {
@@ -229,13 +234,13 @@ export function syncList(list: HTMLElement, items: { id: string; key: string; dr
 	for (const x of items) {
 		let el = have.get(x.id);
 		have.delete(x.id);
-		if (el && (el.dataset.key === x.key || el.dataset.editing)) {
+		if (el && (drawn.get(el) === x.key || el.dataset.editing)) {
 			if (el === at) at = at.nextElementSibling;
 			else list.insertBefore(el, at);
 			continue;
 		}
 		const fresh = x.draw();
-		fresh.dataset.key = x.key;
+		drawn.set(fresh, x.key);
 		const focus = el && el.doc.activeElement === el;
 		if (el) {
 			if (el === at) at = at.nextElementSibling;

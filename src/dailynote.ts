@@ -5,7 +5,7 @@ import type { TFile } from 'obsidian';
 import type WorkAssistantPlugin from './main';
 import { colName } from './core/types';
 import { cardLink } from './ui/text';
-import { START, END, putBlock } from './core/block';
+import { START, putBlock } from './core/block';
 
 interface DailySettings {
 	folder?: unknown;
@@ -71,4 +71,3 @@ export async function writeToday(plugin: WorkAssistantPlugin, create = false): P
 	});
 	return changed ? 'done' : 'same';
 }
-export { START, END };
