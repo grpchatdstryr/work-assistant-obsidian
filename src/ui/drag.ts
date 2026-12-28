@@ -56,6 +56,10 @@ export class DragControl {
 	get active(): boolean {
 		return !!this.d?.on;
 	}
+	/** A button or a finger is down on a card. Nothing is drawn again until it is up, so the card stays under it. */
+	get busy(): boolean {
+		return !!this.d;
+	}
 	get quiet(): boolean {
 		return Date.now() < this.quietUntil;
 	}

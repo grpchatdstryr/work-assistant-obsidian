@@ -67,7 +67,7 @@ export class SideView extends ItemView {
 		const w = this.contentEl.win;
 		w.cancelAnimationFrame(this.frame);
 		this.frame = w.requestAnimationFrame(() => {
-			if (this.plugin.drag.active) this.plugin.drag.whenDone(() => this.redraw());
+			if (this.plugin.drag.busy) this.plugin.drag.whenDone(() => this.redraw());
 			else this.draw();
 		});
 	}

@@ -77,7 +77,7 @@ Every action is also a command, so you can give it your own key in Settings, Hot
 | --- | --- | --- |
 | Open the board | `⌥ ⌘ B` | `Ctrl Alt B` |
 | Quick add a card | `⌥ ⌘ N` | `Ctrl Alt N` |
-| Inbox: write down a thought | `⌥ ⌘ I` | `Ctrl Alt I` |
+| Inbox: write down a thought | `⌥ ⌘ J` | `Ctrl Alt J` |
 | Make a card from the selection | `⌥ ⌘ C` | `Ctrl Alt C` |
 
 ## The daily note
