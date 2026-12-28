@@ -43,6 +43,7 @@ Work Assistant/
       people/           one note per person
       inbox/            one note per thought
   trash/                deleted boards wait here
+  backup/               old tags, from when they were moved
 ```
 
 A card:
@@ -53,7 +54,7 @@ id: tmx1k2abc
 title: Call the plumber
 status: ready
 priority: high
-tags: [home]
+tags: [work-assistant/home]
 due: 2026-12-24
 next: Find the number
 ---
@@ -66,6 +67,8 @@ The sink is dry.
 ```
 
 The plugin changes only the lines it has to. Properties and text it doesn't know stay exactly as you wrote them.
+
+**Tags** are saved under one parent, `work-assistant/home`, so they don't fill up your tag list and nothing here is untagged. On the board you still see and type `home`. Boards you had before get a button that does it. Before it changes anything it keeps a list of the old tags in `backup/`. One switch in the settings turns it on or off for every board. The Work Assistant app reads these files too, but shows the long names, so switch it off if you use both on one folder.
 
 ## Keys
 

@@ -12,10 +12,13 @@ import {
 import { hasDone, isArchived, rankAt } from './core/cards';
 import { isoD, newId, nowStamp, today0 } from './core/dates';
 import { buildIndex } from './core/aifiles';
+import { LEAVING, ROOT, flatCard, hasRootTag, markBoard, markOther, nestCard, saveTags, showTags, withRoot } from './core/nest';
 
 export interface StoreSettings {
 	folder: string;
 	plainNames: boolean;
+	/** Save tags as work-assistant/bible. */
+	nestTags: boolean;
 }
 export interface TrashedBoard {
 	path: string;
@@ -27,7 +30,7 @@ interface Cached {
 	stamp: string;
 	text: string;
 }
-const FRESH: BoardData = { name: '', desc: '', look: '', today: [], tagStyle: {}, park: [], saved: [], lastReview: 0, demo: false, created: 0 };
+const FRESH: BoardData = { name: '', desc: '', look: '', today: [], tagStyle: {}, tagRoot: '', park: [], saved: [], lastReview: 0, demo: false, created: 0 };
 
 export class Store {
 	boards = new Map<string, Board>();
@@ -52,6 +55,8 @@ export class Store {
 	private timer = 0;
 	private indexTimer = 0;
 	private closed = false;
+	/** Many files are being changed at once. Look again when that is over. */
+	private bulk = false;
 
 	constructor(
 		private app: App,
@@ -98,6 +103,7 @@ export class Store {
 	touch(file: TAbstractFile, oldPath?: string): void {
 		if (!this.owns(file.path) && !(oldPath && this.owns(oldPath))) return;
 		if (file.path === this.path('INDEX.md') || file.path === this.path('AGENTS.md')) return;
+		if (this.bulk) return;
 		window.clearTimeout(this.timer);
 		this.timer = window.setTimeout(() => void this.scan(), 60);
 	}
@@ -204,6 +210,7 @@ export class Store {
 				if (cards.has(id)) id = slug(f.basename, 60) || 'copy';
 				while (cards.has(id)) id += '-2';
 				const card: Card = { ...c.card, id, board: bid, path: f.path, rank: c.card.rank ?? 0, ranked: c.card.rank !== undefined };
+				if (nested(board)) card.tags = showTags(card.tags);
 				for (const p of this.pending.get(`card:${id}`) ?? []) Object.assign(card, p);
 				cards.set(id, card);
 				mine.push(card);
@@ -264,7 +271,7 @@ export class Store {
 
 	/* ---------------- writing */
 	/** Shows a change at once and writes it to the file behind it. One write per file at a time. */
-	private write(key: string, patch: object, change: () => FileChange, order: string[], after?: (f: TFile) => Promise<void>): Promise<void> {
+	private write(key: string, patch: object, change: () => FileChange, order: string[], last: (raw: string) => string = x => x, after?: (f: TFile) => Promise<void>): Promise<void> {
 		const l = this.pending.get(key) ?? [];
 		l.push(patch);
 		this.pending.set(key, l);
@@ -273,7 +280,7 @@ export class Store {
 			try {
 				const f = this.files.get(key);
 				if (!f) throw new Error('its file is gone');
-				await this.app.vault.process(f, raw => changeFile(raw, order, change()));
+				await this.app.vault.process(f, raw => last(changeFile(raw, order, change())));
 				if (after) await after(f);
 			} catch (e) {
 				this.onError(`Not saved: ${msg(e)}`);
@@ -332,6 +339,7 @@ export class Store {
 		await this.folder(dir);
 		const path = this.freePath(dir, this.cardName(c.title, id));
 		const ch = cardChange(c, c);
+		if (nested(b)) ch.fields = { ...ch.fields, tags: saveTags(c.tags) };
 		const text = newFile(CARD_ORDER, { ...ch, fields: dropEmpty({ id, ...ch.fields }) });
 		const f = await this.app.vault.create(path, text);
 		this.cards.set(id, { ...c, id, board: bid, path, rank: c.rank, ranked: true });
@@ -365,7 +373,14 @@ export class Store {
 		const ch = cardChange(p, after);
 		/* a copy of a note still holds the first one's id. give the file its own before anything else is saved in it */
 		if (f && !goodCardId(this.cache.get(f.path)?.text, id)) ch.fields = { id, ...ch.fields };
-		return this.write(`card:${id}`, { ...p, ...(trailAdd ? { trail: after.trail } : {}), ...(p.rank === undefined ? {} : { ranked: true }) }, () => ({ ...ch, trailAdd }), CARD_ORDER, async file => {
+		return this.write(`card:${id}`, { ...p, ...(trailAdd ? { trail: after.trail } : {}), ...(p.rank === undefined ? {} : { ranked: true }) }, () => {
+			const b = this.boards.get(was.board);
+			return { ...ch, trailAdd, ...(p.tags && b && nested(b) ? { fields: { ...ch.fields, tags: saveTags(p.tags) } } : {}) };
+		}, CARD_ORDER, raw => {
+			/* tags someone else wrote on the card go under the parent too */
+			const b = this.boards.get(was.board);
+			return b && nested(b) ? nestCard(raw, true) : raw;
+		}, async file => {
 			if (p.title === undefined || p.title === was.title) return;
 			const name = this.cardName(p.title, id);
 			/* only names the plugin made follow the title. a name you gave a note yourself stays */
@@ -412,10 +427,10 @@ export class Store {
 		const base = this.path('boards', slug(data.name) || 'board');
 		let dir = base;
 		for (let n = 2; this.app.vault.getAbstractFileByPath(dir); n++) dir = `${base}-${n}`;
-		const b: BoardData = { ...FRESH, created: Date.now(), ...data };
+		const b: BoardData = { ...FRESH, created: Date.now(), tagRoot: this.settings.nestTags ? ROOT : '', ...data };
 		await this.folder(`${dir}/cards`);
 		const ch = boardChange(b);
-		const f = await this.app.vault.create(`${dir}/board.md`, newFile(BOARD_ORDER, { ...ch, fields: dropEmpty({ id, ...ch.fields }) }));
+		const f = await this.app.vault.create(`${dir}/board.md`, newFile(BOARD_ORDER, { ...ch, fields: dropEmpty({ id, ...ch.fields, ...mark(b) }) }));
 		this.boards.set(id, { ...b, id, folder: dir, people: [], inbox: [] });
 		this.files.set(`board:${id}`, f);
 		this.byPath.set(f.path, `board:${id}`);
@@ -506,7 +521,7 @@ export class Store {
 		for (let n = 2; b.people.some(x => x.id === id); n++) id = `${base}-${n}`;
 		const dir = `${b.folder}/people`;
 		await this.folder(dir);
-		const f = await this.app.vault.create(this.freePath(dir, id), newFile(PERSON_ORDER, { fields: dropEmpty({ id, name: p.name, role: p.role || undefined }), body: p.notes ?? '' }));
+		const f = await this.app.vault.create(this.freePath(dir, id), newFile(PERSON_ORDER, { fields: dropEmpty({ id, name: p.name, role: p.role || undefined, ...mark(b) }), body: p.notes ?? '' }));
 		const person: Person = { id, name: p.name, role: p.role ?? '', notes: p.notes ?? '', path: f.path };
 		const now = this.boards.get(bid);
 		if (now) now.people = [...now.people, person].sort((x, y) => x.name.localeCompare(y.name));
@@ -537,7 +552,7 @@ export class Store {
 		const at = Date.now();
 		const dir = `${b.folder}/inbox`;
 		await this.folder(dir);
-		const f = await this.app.vault.create(`${dir}/${id}.md`, newFile(INBOX_ORDER, { fields: { id, at }, body: text }));
+		const f = await this.app.vault.create(`${dir}/${id}.md`, newFile(INBOX_ORDER, { fields: { id, at, ...mark(b) }, body: text }));
 		const note = { id, text, at, path: f.path };
 		const now = this.boards.get(bid);
 		if (now) now.inbox = [note, ...now.inbox];
@@ -551,6 +566,97 @@ export class Store {
 			const b = this.boards.get(bid);
 			if (b) b.inbox = b.inbox.filter(n => n.id !== id);
 		});
+	}
+
+	/* ---------------- one parent tag for everything */
+	get nestedAny(): boolean {
+		return [...this.boards.values()].some(nested);
+	}
+	/** Every file of ours, and what it is. */
+	private ours(b: Board): { cards: TFile[]; others: TFile[] } {
+		const cards = this.md(`${b.folder}/cards`);
+		const others: TFile[] = [];
+		const walk = (d: TFolder) => {
+			for (const x of d.children) {
+				if (x instanceof TFolder) walk(x);
+				else if (x instanceof TFile && x.extension === 'md' && !cards.includes(x) && x.path !== `${b.folder}/board.md`) others.push(x);
+			}
+		};
+		const dir = this.app.vault.getFolderByPath(b.folder);
+		if (dir) walk(dir);
+		return { cards, others };
+	}
+	private loose(): TFile[] {
+		return [this.app.vault.getFileByPath(this.path('INDEX.md')), this.app.vault.getFileByPath(this.path('AGENTS.md')), ...this.md(this.path('reports'))].filter((f): f is TFile => !!f);
+	}
+	/** Puts every tag under the parent, or takes the parent off again. Changes only tag lines, and first keeps a list of
+	    how they were. It can stop anywhere (a crash, a full disk) and the board still reads right; run it again to finish. */
+	async nestTags(on: boolean): Promise<{ changed: number; failed: number; backup: string }> {
+		await this.settled();
+		await this.scan();
+		this.bulk = true;
+		const { vault } = this.app;
+		let changed = 0;
+		let failed = 0;
+		let backup = '';
+		const boards = [...this.boards.values()];
+		const change = async (f: TFile, fn: (raw: string) => string): Promise<boolean> => {
+			try {
+				let hit = false;
+				await vault.process(f, raw => {
+					const now = fn(raw);
+					hit = now !== raw;
+					return now;
+				});
+				if (hit) changed++;
+				return true;
+			} catch {
+				failed++;
+				return false;
+			}
+		};
+		try {
+			const was: Record<string, string[]> = {};
+			for (const b of boards)
+				for (const f of this.ours(b).cards) {
+					const tags = parseCard(await vault.read(f), f.basename).raw;
+					if (tags.length) was[f.path] = tags;
+				}
+			if (Object.keys(was).length) {
+				await this.folder(this.path('backup'));
+				const base = this.path('backup', `tags-${nowStamp().replace(/\D+/g, '-')}`);
+				backup = `${base}.json`;
+				for (let n = 2; vault.getAbstractFileByPath(backup); n++) backup = `${base}-${n}.json`;
+				await vault.create(backup, JSON.stringify({ about: 'The tags on every card before Work Assistant changed them.', tags: was }, null, '\t') + '\n');
+			}
+			for (const b of boards) {
+				const { cards, others } = this.ours(b);
+				const file = vault.getFileByPath(`${b.folder}/board.md`);
+				if (!file || (!on && !b.tagRoot)) continue;
+				if (on) {
+					/* a tag of your own called work-assistant moves first: once the board is nested, the bare tag means "no tags" */
+					let ok = true;
+					if (!nested(b)) for (const f of cards) ok = (await change(f, raw => (hasRootTag(raw) ? nestCard(raw, false) : raw))) && ok;
+					if (!ok || !(await change(file, raw => markBoard(raw, ROOT)))) continue;
+					b.tagRoot = ROOT;
+					for (const f of cards) await change(f, raw => nestCard(raw, true));
+					for (const f of others) await change(f, raw => markOther(raw, true));
+				} else {
+					let ok = true;
+					if (nested(b)) for (const f of cards) ok = (await change(f, raw => flatCard(raw, false))) && ok;
+					if (!ok || !(await change(file, raw => markBoard(raw, LEAVING)))) continue;
+					b.tagRoot = LEAVING;
+					for (const f of cards) ok = (await change(f, raw => flatCard(raw, true))) && ok;
+					for (const f of others) ok = (await change(f, raw => markOther(raw, false))) && ok;
+					if (ok && (await change(file, raw => markBoard(raw, '')))) b.tagRoot = '';
+				}
+			}
+			for (const f of this.loose()) await change(f, raw => markOther(raw, on));
+		} finally {
+			this.bulk = false;
+			await this.scan();
+		}
+		return { changed, failed, backup };
 	}
 
 	/* ---------------- other files */
@@ -572,12 +678,15 @@ export class Store {
 		const path = this.path('INDEX.md');
 		const f = this.app.vault.getFileByPath(path);
 		if (!f && !make) return;
-		const text = buildIndex(this.boardList(), id => this.all(id), this.root, this.warnings);
+		const text = withRoot(buildIndex(this.boardList(), id => this.all(id), this.root, this.warnings), this.nestedAny);
 		if (f && (await this.app.vault.cachedRead(f)) === text) return;
 		await this.saveText(path, text);
 	}
 }
 
+const nested = (b: BoardData): boolean => b.tagRoot === ROOT;
+/** The tag that keeps our own files out of "untagged". */
+const mark = (b: BoardData): Record<string, unknown> => (nested(b) ? { tags: [ROOT] } : {});
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const dropEmpty = (f: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined));
 /** Does this text's own id line say this id? No text read yet counts as yes. */

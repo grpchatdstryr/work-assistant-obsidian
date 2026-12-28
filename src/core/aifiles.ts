@@ -100,6 +100,7 @@ results, links, what was checked.
 
 - \`status\` is the column: \`backlog\`, \`ready\`, \`progress\`, \`blocked\`, \`review\`, \`done\`.
 - \`priority\`: \`high\`, \`medium\` or \`low\`. leave it out for normal.
+- \`tags\`: when the board's \`board.md\` says \`tagRoot: work-assistant\`, write every tag under it, like \`work-assistant/network\`, and give a card with no tags \`tags: [work-assistant]\`.
 - **handoff:** what the next helper needs. **owner** is who has the card now: \`assigner\`, \`worker\`, \`checker\`, or \`you\` (the person).
 - **trail:** why the card changed, one line each, newest last: \`- <date time>, <role>: <what>, <why>\`.
 - a link to another card is \`[[file name of the card|card name]]\`. any other \`[[link]]\` is a note in the vault.

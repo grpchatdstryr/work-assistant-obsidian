@@ -1,5 +1,6 @@
 /* The board: a tab like any other in Obsidian. Header, timeline, six columns. */
 import { Component, ItemView, Menu, Scope, setTooltip } from 'obsidian';
+import { ROOT } from '../core/nest';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
@@ -318,7 +319,8 @@ export class BoardView extends ItemView {
 		const warn = p.store.warnings;
 		const due = !b.demo && reviewDue(b) && p.local('noreview') !== reviewKey();
 		const open = this.local('desc') !== '0';
-		const key = JSON.stringify([b.id, b.desc, open, due, warn, only, [...hide], [...hide].map(h => p.store.column(b.id, h as Card['status']).length)]);
+		const loose = p.settings.nestTags && b.tagRoot !== ROOT;
+		const key = JSON.stringify([b.id, b.desc, open, due, loose, warn, only, [...hide], [...hide].map(h => p.store.column(b.id, h as Card['status']).length)]);
 		if (key === this.topKey) return;
 		this.topKey = key;
 		el.empty();
@@ -326,6 +328,20 @@ export class BoardView extends ItemView {
 			const n = el.createDiv({ cls: 'wa-notice is-warn', attr: { role: 'status' } });
 			icon(n, 'triangle-alert');
 			n.createSpan({ text: `Heads up: ${warn[0] ?? ''}${warn.length > 1 ? ` (and ${warn.length - 1} more)` : ''}` });
+		}
+		if (loose) {
+			const n = el.createDiv({ cls: 'wa-notice', attr: { role: 'status' } });
+			icon(n, 'tags');
+			n.createSpan({ text: 'Put your board tags under one tag, work-assistant? Your tag list stays short. Only tag lines change, and you can undo it in settings.' });
+			button(n, { text: 'Do it', kind: 'main', onClick: () => void p.setNestTags(true) });
+			button(n, {
+				text: 'Keep them',
+				onClick: () => {
+					p.settings.nestTags = false;
+					void p.saveSettings();
+					this.redraw();
+				},
+			});
 		}
 		if (due) {
 			const n = el.createDiv({ cls: 'wa-notice', attr: { role: 'status' } });

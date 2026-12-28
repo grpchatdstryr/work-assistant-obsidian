@@ -131,6 +131,8 @@ export function addCommands(plugin: WorkAssistantPlugin): void {
 	cmd('deleted-boards', 'Deleted boards', 'trash-2', () => plugin.openTrash(), () => plugin.store.trashCount() > 0);
 	cmd('welcome-board', 'Make the welcome board', 'sparkles', () => plugin.makeWelcome(), () => plugin.store.loaded);
 
+	cmd('nest-tags', 'Put all tags under work-assistant', 'tags', () => plugin.setNestTags(true));
+
 	/* new things */
 	cmd('quick-add', 'Quick add a card', 'plus', () => plugin.quickAdd());
 	cmd('new-card', 'New card with all fields', 'file-plus', () => plugin.newCard());

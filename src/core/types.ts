@@ -77,6 +77,8 @@ export interface BoardData {
 	look: string;
 	today: string[];
 	tagStyle: Record<string, TagStyle>;
+	/** 'work-assistant' when this board's tags are saved under that one parent tag. */
+	tagRoot: string;
 	park: Parked[];
 	saved: SavedSearch[];
 	lastReview: number;

@@ -3,6 +3,7 @@ import type { Menu } from 'obsidian';
 import type { Board, Card } from './core/types';
 import { yaml } from './core/format';
 import { AGENTS_MD } from './core/aifiles';
+import { withRoot } from './core/nest';
 import { isoD, today0 } from './core/dates';
 import { Store } from './store';
 import { Actions } from './actions';
@@ -111,6 +112,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		const s = this.settings;
 		if (typeof d.folder === 'string' && d.folder.trim()) s.folder = d.folder;
 		for (const k of ['plainNames', 'aiFiles', 'daily'] as const) s[k] = d[k] === true;
+		s.nestTags = d.nestTags !== false;
 	}
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
@@ -133,13 +135,26 @@ export default class WorkAssistantPlugin extends Plugin {
 	set zoom(n: number) {
 		this.setLocal('zoom', String(n));
 	}
+	/** Every tag under one parent, or back to how it was. */
+	async setNestTags(on: boolean): Promise<void> {
+		this.settings.nestTags = on;
+		await this.saveSettings();
+		try {
+			const { changed, failed, backup } = await this.store.nestTags(on);
+			const what = changed ? `Tags changed in ${changed} file${changed === 1 ? '' : 's'}${backup ? `. How they were is kept in ${backup}` : ''}.` : 'The tags were already that way.';
+			toast(failed ? `${what} ${failed} could not be changed. Run "Put all tags under work-assistant" to try again.` : what);
+		} catch (e) {
+			toast(`Tags not changed: ${say(e)}`);
+		}
+		this.redraw();
+	}
 	async setAiFiles(on: boolean): Promise<void> {
 		this.settings.aiFiles = on;
 		await this.saveSettings();
 		if (!on) return;
 		const p = this.store.path('AGENTS.md');
 		/* a file you changed yourself stays the way you made it */
-		if (!this.app.vault.getAbstractFileByPath(p)) await this.store.saveText(p, AGENTS_MD);
+		if (!this.app.vault.getAbstractFileByPath(p)) await this.store.saveText(p, withRoot(AGENTS_MD, this.store.nestedAny));
 		await this.store.writeIndex(true);
 	}
 	dailySoon = debounce(

@@ -96,6 +96,26 @@ export async function parity({ wa, core, fresh, ok, eq }) {
 	await call('PUT', '/api/trash', { restore: tr.boards[0].key });
 	await done();
 	eq([store.boards.get(bid)?.name, store.all(bid).length], ['Shared', 4], 'and can bring it back');
+	/* tags under one parent: Work Assistant still reads and saves everything, it only shows the long names */
+	const plain = seen();
+	eq((await store.nestTags(true)).failed, 0, 'the shared board goes under one tag');
+	eq(seen(), plain, 'the plugin shows the same');
+	r = await call('GET', `/api/board/${bid}`);
+	eq([r.warnings ?? [], r.doc.tasks.length, at(a).tags, at(b).tags], [[], 4, ['work-assistant', 'work-assistant/work', 'work-assistant/a,b'].filter(x => at(a).tags.includes(x)), ['work-assistant']], 'Work Assistant reads it with no warnings, with the long names');
+	ok(at(a).tags.includes('work-assistant/work') && at(a).tags.includes('work-assistant/a,b'), 'every tag is there');
+	const same = ['title', 'status', 'goal', 'next', 'due', 'summary', 'people', 'review'];
+	for (const k of same) eq(at(a)[k], data[k], `and still reads ${k}`);
+	r.doc.board.people[0].role = 'new role';
+	r.doc.board.desc = 'changed in the app';
+	r.doc.board.inbox[0].text = 'changed too';
+	at(b).title = 'new title';
+	await call('PUT', `/api/board/${bid}`, { board: r.doc.board, tasks: r.doc.tasks }, { 'If-Match': r.version });
+	await done();
+	eq(store.boards.get(bid).tagRoot, 'work-assistant', 'Work Assistant saves the board and the mark stays');
+	eq(store.all(bid).map(t => [t.id, t.tags]).sort(), JSON.parse(plain).map(t => [t.id, t.tags]).sort(), 'and the plugin still shows plain tags');
+	eq([...v.data].filter(([p, x]) => p.includes(store.boards.get(bid).folder) && p.endsWith('.md') && !/^tags:/m.test(x)).map(x => x[0]), [], 'no file loses its parent tag');
+	eq((await store.nestTags(false)).failed, 0, 'and off again');
+	ok(![...v.data].some(([p, x]) => p.includes(store.boards.get(bid).folder) && x.includes('work-assistant')), 'nothing of it is left');
 	void format;
 	store.close();
 }

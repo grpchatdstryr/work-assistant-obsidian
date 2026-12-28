@@ -17,7 +17,7 @@ await build({ entryPoints: [join(root, 'tests/core.ts')], bundle: true, format: 
 globalThis.window = globalThis;
 const { Store, Vault, makeApp, makeWelcome, dates } = await import(pathToFileURL(out).href);
 const app = makeApp(new Vault());
-const store = new Store(app, { folder: 'Work Assistant', plainNames: false });
+const store = new Store(app, { folder: 'Work Assistant', plainNames: false, nestTags: true });
 await store.scan();
 const day = n => dates.isoD(dates.addD(dates.today0(), n));
 const now = Date.now();

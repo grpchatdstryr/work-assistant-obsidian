@@ -117,9 +117,9 @@ for (let i = 0; i < 400; i++) {
 }
 
 /* ---------------- the store */
-const fresh = async (folder = 'Work Assistant', plainNames = false) => {
+const fresh = async (folder = 'Work Assistant', plainNames = false, nestTags = false) => {
 	const app = makeApp(new Vault());
-	const store = new Store(app, { folder, plainNames });
+	const store = new Store(app, { folder, plainNames, nestTags });
 	const errors = [];
 	store.onError = m => errors.push(m);
 	const off = ['create', 'modify', 'delete'].map(n => app.vault.on(n, f => store.touch(f)));
@@ -287,12 +287,108 @@ const fresh = async (folder = 'Work Assistant', plainNames = false) => {
 }
 void cards;
 
+/* ---------------- one parent tag */
+{
+	const { store, v, done, errors } = await fresh();
+	const D = 'Work Assistant/boards/old';
+	const files = {
+		'board.md': '---\nid: old\nname: Old\nlook: blue\ntagStyle: {bible: {c: red}}\nmine: keep\n---\nabout\n',
+		'cards/a--t1.md': '---\nid: t1\ntitle: A\nstatus: ready\ntags: [bible, Money]\nmine: keep\n---\n\ntext #bible\n',
+		'cards/b--t2.md': '---\nid: t2\ntitle: B\nstatus: ready\n---\n',
+		'cards/c--t3.md': '---\nid: t3\ntitle: C\nstatus: ready\ntags: [work-assistant]\n---\nmine\n',
+		'cards/d--t4.md': '---\r\nid: t4\r\ntitle: D\r\nstatus: ready\r\ntags: [bible]\r\n---\r\nwin\r\n',
+		'cards/e.md': 'no properties at all\n',
+		'cards/f--t6.md': '---\nid: t6\ntitle: F\nstatus: ready\ntags: [two words]\n---\n',
+		'cards/g--t7.md': '---\nid: t7\ntitle: G\nstatus: ready\ntags: {a: b}\n---\n',
+		'cards/h--t8.md': '---\nid: t8\ntitle: H\nstatus: ready\ntags: [work-assistant, bible]\n---\n',
+		'people/mike.md': '---\nid: mike\nname: Mike\n---\nnotes\n',
+		'people/ann.md': '---\nid: ann\nname: Ann\ntags: [friend]\n---\n',
+		'inbox/n1.md': '---\nid: n1\nat: 2026-12-21T09:05:00-05:00\n---\na thought\n',
+		'reports/r.md': '# what i did\n',
+	};
+	const put = async () => { for (const [k, x] of Object.entries(files)) await v.outside(`${D}/${k}`, x); await done(); };
+	const now = () => Object.fromEntries(Object.keys(files).map(k => [k, v.data.get(`${D}/${k}`)]));
+	const seen = () => JSON.stringify(store.all('old').map(t => [t.id, t.title, [...t.tags].sort()]).sort());
+	await put();
+	const plain = seen();
+	const r = await store.nestTags(true);
+	const n = now();
+	eq([r.failed, store.nestedAny], [0, true], 'every file could be changed');
+	eq(seen(), plain, 'the board shows the same tags after the move');
+	ok(n['cards/a--t1.md'] === files['cards/a--t1.md'].replace('[bible, Money]', '[work-assistant/bible, work-assistant/Money]'), 'only the tag line of a card changes');
+	ok(n['cards/d--t4.md'] === files['cards/d--t4.md'].replace('[bible]', '[work-assistant/bible]'), 'windows line ends stay');
+	ok(n['cards/b--t2.md'].includes('tags: [work-assistant]\n') && n['cards/c--t3.md'].includes('tags: [work-assistant/work-assistant]\n'), 'a card with no tags gets the parent, and your own work-assistant tag stays a tag');
+	ok(n['cards/e.md'] === `---\ntags: [work-assistant]\n---\n${files['cards/e.md']}` && n['cards/g--t7.md'] === files['cards/g--t7.md'], 'a note with no properties gets them, odd tags are left alone');
+	ok(['board.md', 'people/mike.md', 'inbox/n1.md', 'reports/r.md'].every(k => n[k].includes('tags: [work-assistant]\n')) && n['people/ann.md'] === files['people/ann.md'], 'boards, people, inbox and reports get the parent, unless they have tags');
+	ok(n['board.md'].includes('tagRoot: work-assistant\n') && n['board.md'].includes('mine: keep\n') && n['board.md'].includes('bible: {c: red}'), 'the board says so, and keeps the rest');
+	const kept = JSON.parse(v.data.get(r.backup));
+	eq([kept.tags[`${D}/cards/a--t1.md`], kept.tags[`${D}/cards/c--t3.md`]], [['bible', 'Money'], ['work-assistant']], 'the old tags are kept in a backup');
+	eq((await store.nestTags(true)).changed, 0, 'doing it twice changes nothing');
+	eq((await store.nestTags(false)).failed, 0, 'and back');
+	eq(now(), files, 'switching it off gives back every file, letter for letter');
+	eq([seen(), store.nestedAny], [plain, false], 'and the same board');
+
+	/* stopped half way, at every step: nothing reads wrong, and running it again finishes the job */
+	await store.nestTags(true);
+	const all = now();
+	const real = v.process.bind(v);
+	for (const on of [true, false]) {
+		const [from, to] = on ? [files, all] : [all, files];
+		for (let stop = 0; stop < 26; stop++) {
+			for (const [k, x] of Object.entries(from)) await v.outside(`${D}/${k}`, x);
+			await done();
+			let i = 0;
+			v.process = async (f, fn) => { if (i++ >= stop) throw new Error('stopped'); return real(f, fn); };
+			await store.nestTags(on);
+			v.process = real;
+			await store.scan();
+			/* a tagless card, or your own work-assistant tag, may not flip */
+			const t = id => store.cards.get(id).tags;
+			const half = [t('t1').map(x => x.replace('work-assistant/', '')).sort(), t('t2')];
+			if (JSON.stringify(half) !== JSON.stringify([['bible', 'money'], []]) || !t('t3').some(x => /work-assistant$/.test(x))) fails.push(`${on ? 'on' : 'off'} stopped after ${stop}: ${JSON.stringify([half, t('t3')])}`);
+			else pass++;
+			await store.nestTags(on);
+			await store.scan();
+			eq([now(), seen()], [to, plain], `${on ? 'on' : 'off'}, stopped after ${stop} files, then run again`);
+		}
+	}
+	eq(errors, [], 'no errors');
+	store.close();
+}
+{
+	const { store, v, text, done } = await fresh('Work Assistant', false, true);
+	const bid = await store.addBoard({ name: 'New' });
+	const a = await store.addCard(bid, { title: 'one', tags: ['bible', 'work-assistant/x'] });
+	const b = await store.addCard(bid, { title: 'two' });
+	const pid = await store.addPerson(bid, { name: 'Mike' });
+	await store.addNote(bid, 'thought');
+	await done();
+	eq([store.cards.get(a).tags, store.cards.get(b).tags, [...store.tagCounts(bid).keys()]], [['bible', 'x'], [], ['bible', 'x']], 'a new board shows plain tags');
+	ok(text(a).includes('tags: [work-assistant/bible, work-assistant/x]') && text(b).includes('tags: [work-assistant]'), 'and saves them under the parent');
+	ok([...v.data].filter(([p]) => p.endsWith('.md')).every(([, x]) => /^tags: \[work-assistant/m.test(x)), 'no file of a new board is untagged');
+	await store.setCard(a, { tags: [] });
+	await store.setCard(b, { tags: ['work-assistant', 'q'], next: 'go' });
+	await done();
+	ok(text(a).includes('tags: [work-assistant]') && text(b).includes('tags: [work-assistant/work-assistant, work-assistant/q]'), 'changing tags keeps the parent');
+	eq([store.cards.get(a).tags, store.cards.get(b).tags], [[], ['work-assistant', 'q']], 'and reads back the same');
+	await v.outside(store.cards.get(a).path, text(a).replace('[work-assistant]', '[stray]'));
+	await done();
+	eq(store.cards.get(a).tags, ['stray'], 'a plain tag from outside is read');
+	await store.setCard(a, { next: 'x' });
+	await done();
+	ok(text(a).includes('tags: [work-assistant/stray]'), 'and goes under the parent with the next change');
+	await store.setPerson(bid, pid, { role: 'boss' });
+	await done();
+	ok(!store.warnings.length, 'no warnings');
+	store.close();
+}
+
 const wa = process.env.WA ?? join(here, '../../work-assistant');
 if (existsSync(join(wa, 'app/js/folder.js'))) await parity({ wa, core, fresh, ok, eq });
 else console.log('Work Assistant is not next to this folder, so the side by side check was skipped.');
 
 if (fails.length) {
-	console.log(`${fails.length} FAILED, ${pass} passed\n- ${fails.slice(0, 25).join('\n- ')}`);
+	console.log(`${fails.length} FAILED, ${pass} passed\n- ${fails.slice(0, 25).map(x => x.slice(0, 1500)).join('\n- ')}`);
 	process.exit(1);
 }
 console.log(`ok, ${pass} checks passed`);

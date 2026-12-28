@@ -346,7 +346,7 @@ export const emptyCard = (): CardData => ({
 	...CARD_DEFAULTS,
 });
 
-export function parseCard(raw: string, fallback: string): { id: string; card: CardData; warn: string } {
+export function parseCard(raw: string, fallback: string): { id: string; card: CardData; warn: string; raw: string[] } {
 	const { f, body, warn } = readFields(raw);
 	const warns = warn ? [warn] : [];
 	const card = emptyCard();
@@ -392,7 +392,7 @@ export function parseCard(raw: string, fallback: string): { id: string; card: Ca
 	card.doneAt = time(f.doneAt);
 	card.archivedAt = time(f.archivedAt);
 	if (typeof f.archived === 'boolean') card.archived = f.archived;
-	return { id, card, warn: warns.join('. ') };
+	return { id, card, warn: warns.join('. '), raw: list(f.tags) };
 }
 
 /** What changed on a card, as file changes. `after` is the whole card with the change in it. */
@@ -435,6 +435,7 @@ export function parseBoard(raw: string, fallback: string): { id: string; board: 
 			look: text(f.look),
 			today: list(f.today),
 			tagStyle: styles,
+			tagRoot: text(f.tagRoot),
 			park: parkIn(f.park),
 			saved,
 			lastReview: time(f.lastReview) ?? 0,
