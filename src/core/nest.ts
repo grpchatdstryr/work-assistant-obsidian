@@ -1,7 +1,6 @@
-/* All of the plugin's tags under one parent, so they don't fill up your tag list: "bible" is saved as "work-assistant/bible".
-   On the board you still see and type "bible". A board that works this way says so in its board.md: `tagRoot: work-assistant`.
-   On such a board the bare tag "work-assistant" only means "a card with no tags of its own", so nothing of ours is untagged.
-   A tag you made that is really called work-assistant is saved as "work-assistant/work-assistant". */
+/* Version 0.2.0 saved every tag under one parent: "bible" as "work-assistant/bible", and "work-assistant" alone on whatever
+   had no tags. A board like that says so in its board.md: `tagRoot: work-assistant`. Tags are plain again, so this only
+   reads such boards and takes the parent off. */
 import { BOARD_ORDER, CARD_ORDER, changeFile, readFields } from './format';
 
 export const ROOT = 'work-assistant';
@@ -10,16 +9,12 @@ export const LEAVING = 'off';
 const HEAD = `---\ntags: [${ROOT}]\n---\n`;
 const under = (t: string): boolean => t.toLowerCase().startsWith(`${ROOT}/`);
 const isRoot = (t: string): boolean => t.toLowerCase() === ROOT;
-/** Would Obsidian take this as a tag? With a space in it, it would not. */
-const fine = (t: string): boolean => /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}_/-]+$/u.test(t);
+const cut = (t: string): string => t.slice(ROOT.length + 1);
 
-/** Tags as they stand in a file of a nested board, the way the board shows them. */
-export const showTags = (tags: string[]): string[] => [...new Set(tags.filter(t => !isRoot(t)).map(t => (under(t) ? t.slice(ROOT.length + 1) : t)).filter(Boolean))];
-/** Tags from the board, the way they are saved in a nested board. */
-export const saveTags = (tags: string[]): string[] => {
-	const l = tags.map(t => (under(t) ? t : `${ROOT}/${t}`));
-	return l.some(fine) ? l : [ROOT, ...l];
-};
+/** Tags as they stand in a file of such a board, the way the board shows them. */
+export const showTags = (tags: string[]): string[] => [...new Set(tags.filter(t => !isRoot(t)).map(t => (under(t) ? cut(t) : t)).filter(Boolean))];
+/** Tags from the board, for a file of such a board. Plain ones read fine there, only a bare "work-assistant" would mean "no tags". */
+export const saveTags = (tags: string[]): string[] => tags.map(t => (isRoot(t) ? `${ROOT}/${ROOT}` : t));
 /** The tags in a file, or null when they are not something to touch. */
 function tagsIn(raw: string): string[] | null {
 	const v = readFields(raw).f.tags;
@@ -28,34 +23,36 @@ function tagsIn(raw: string): string[] | null {
 	if (!l.every(x => typeof x === 'string' || typeof x === 'number')) return null;
 	return l.map(x => String(x).trim().replace(/^#/, '')).filter(Boolean);
 }
-const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 function put(raw: string, was: string[], now: string[], order: string[]): string {
-	if (same(was, now)) return raw;
+	if (was.length === now.length && was.every((x, i) => x === now[i])) return raw;
 	if (!now.length && raw.startsWith(HEAD)) return raw.slice(HEAD.length);
-	if (!was.length && same(now, [ROOT]) && !raw.replace(/^\ufeff/, '').startsWith('---')) return HEAD + raw;
 	return changeFile(raw, order, { fields: { tags: now.length ? now : undefined } });
 }
-/** A card's tags go under the parent. `nested` says whether its board already works that way. */
-export function nestCard(raw: string, nested: boolean): string {
-	const was = tagsIn(raw);
-	return was ? put(raw, was, saveTags(nested ? was.filter(t => !isRoot(t)) : was), CARD_ORDER) : raw;
-}
-/** Has this card, on a board that is not nested yet, a tag of its own that is called work-assistant? */
-export const hasRootTag = (raw: string): boolean => !!tagsIn(raw)?.some(isRoot);
-/** Takes the "no tags" mark off, and the parent off every tag. What would become a bare work-assistant waits for `last`. */
-export function flatCard(raw: string, last: boolean): string {
+/** Takes the "no tags" mark off, and the parent off every tag but `own`, the ones you had put under it yourself.
+    What would become a bare work-assistant waits for `last`. */
+export function flatCard(raw: string, last: boolean, own: string[] = []): string {
 	const was = tagsIn(raw);
 	if (!was) return raw;
-	const now = (last ? was : was.filter(t => !isRoot(t))).map(t => (under(t) && (last || !isRoot(t.slice(ROOT.length + 1))) ? t.slice(ROOT.length + 1) : t));
+	const mine = new Set(own.map(t => t.toLowerCase()));
+	const now = (last ? was : was.filter(t => !isRoot(t))).map(t => (under(t) && !mine.has(t.toLowerCase()) && (last || !isRoot(cut(t))) ? cut(t) : t));
 	return put(raw, was, [...new Set(now.filter(Boolean))], CARD_ORDER);
 }
-/** Boards, people, inbox notes and reports only get the parent tag, and only when they have no tags at all. */
-export function markOther(raw: string, on: boolean): string {
+/** Boards, people, inbox notes and reports only ever got the bare parent. */
+export function flatOther(raw: string): string {
 	const was = tagsIn(raw);
-	if (!was) return raw;
-	if (on) return was.length ? raw : put(raw, was, [ROOT], []);
-	return was.length === 1 && isRoot(was[0] ?? '') ? put(raw, was, [], []) : raw;
+	return was?.length === 1 && isRoot(was[0] ?? '') ? put(raw, was, [], []) : raw;
 }
-export const markBoard = (raw: string, root: string): string => changeFile(root === LEAVING ? raw : markOther(raw, root === ROOT), BOARD_ORDER, { fields: { tagRoot: root || undefined } });
-/** A text of our own, like a report. */
-export const withRoot = (text: string, on: boolean): string => (on ? HEAD + text : text);
+export const markBoard = (raw: string, root: '' | typeof LEAVING): string => changeFile(root ? raw : flatOther(raw), BOARD_ORDER, { fields: { tagRoot: root || undefined } });
+
+/** From the lists 0.2.0 made before it moved tags (oldest first): the tags you had put under work-assistant yourself, by file.
+    When a board in the list has no plain tag at all, it had been moved already, so that list says nothing about it. */
+export function ownTags(backups: unknown[], folder: string): Record<string, string[]> {
+	for (const b of backups) {
+		const all = b && typeof b === 'object' && 'tags' in b && b.tags && typeof b.tags === 'object' ? Object.entries(b.tags as Record<string, unknown>) : [];
+		const mine = all.filter(([p]) => p.startsWith(`${folder}/`)).map(([p, l]) => [p, Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string').map(x => x.replace(/^#/, '')) : []] as const);
+		if (!mine.length) continue;
+		if (!mine.some(([, l]) => l.some(t => !under(t) && !isRoot(t)))) return {};
+		return Object.fromEntries(mine.map(([p, l]) => [p, l.filter(under)] as const).filter(([, l]) => l.length));
+	}
+	return {};
+}

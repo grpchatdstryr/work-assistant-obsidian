@@ -3,7 +3,6 @@ import type { Menu } from 'obsidian';
 import type { Board, Card } from './core/types';
 import { yaml } from './core/format';
 import { AGENTS_MD } from './core/aifiles';
-import { withRoot } from './core/nest';
 import { isoD, today0 } from './core/dates';
 import { Store } from './store';
 import { Actions } from './actions';
@@ -28,6 +27,14 @@ import { GuidePopup, KeysPopup } from './ui/help';
 import { cardMenu, columnMenu } from './ui/menus';
 import { ZOOM } from './ui/timeline';
 
+/** The times on a card. The due date is a plain date, which Obsidian sees by itself. */
+const TIME_PROPS = ['created', 'updated', 'doneAt', 'archivedAt'];
+interface TypeManager {
+	/** Its name until 1.10. */
+	getAssignedType?: (name: string) => string | null;
+	getAssignedWidget?: (name: string) => string | null;
+	setType?: (name: string, type: string) => Promise<void>;
+}
 const LOOKS = ['neutral', 'blue', 'brown', 'purple'];
 
 export default class WorkAssistantPlugin extends Plugin {
@@ -62,6 +69,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.addRibbonIcon('square-kanban', 'Open Work Assistant', () => void this.openBoard());
 		this.addSettingTab(new SettingsTab(this.app, this));
 		addCommands(this);
+		this.timeTypes();
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', leaf => {
 				if (leaf?.view instanceof BoardView && leaf.view.board) this.setBoard(leaf.view.board.id);
@@ -72,6 +80,23 @@ export default class WorkAssistantPlugin extends Plugin {
 		}));
 		this.registerEvent(this.app.workspace.on('file-menu', (m, f) => f instanceof TFile && this.fileMenu(m, f)));
 		this.app.workspace.onLayoutReady(() => void this.begin());
+	}
+	/** Tells Obsidian that our times are date and time properties. From 1.16 plugins can say so, and it only holds while the
+	    plugin is on. Before that it takes the same setting you would pick by hand, and only where you picked nothing. */
+	private timeTypes(): void {
+		const self = this as { registerPropertyType?: (name: string, type: string) => void };
+		if (self.registerPropertyType) {
+			for (const k of TIME_PROPS) this.registerPropertyType(k, 'datetime');
+			return;
+		}
+		this.app.workspace.onLayoutReady(() => {
+			const m = (this.app as { metadataTypeManager?: TypeManager }).metadataTypeManager;
+			const picked = m?.getAssignedWidget ?? m?.getAssignedType;
+			if (!m?.setType || !picked) return;
+			void (async () => {
+				for (const k of TIME_PROPS) if (!picked.call(m, k)) await m.setType?.(k, 'datetime');
+			})().catch(() => {});
+		});
 	}
 	/** The vault is ready: read the boards, and from now on listen for changes. */
 	private async begin(): Promise<void> {
@@ -112,7 +137,6 @@ export default class WorkAssistantPlugin extends Plugin {
 		const s = this.settings;
 		if (typeof d.folder === 'string' && d.folder.trim()) s.folder = d.folder;
 		for (const k of ['plainNames', 'aiFiles', 'daily'] as const) s[k] = d[k] === true;
-		s.nestTags = d.nestTags !== false;
 	}
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
@@ -135,16 +159,14 @@ export default class WorkAssistantPlugin extends Plugin {
 	set zoom(n: number) {
 		this.setLocal('zoom', String(n));
 	}
-	/** Every tag under one parent, or back to how it was. */
-	async setNestTags(on: boolean): Promise<void> {
-		this.settings.nestTags = on;
-		await this.saveSettings();
+	/** Brings files from an older version, or from the Work Assistant app, up to date. */
+	async updateOld(): Promise<void> {
 		try {
-			const { changed, failed, backup } = await this.store.nestTags(on);
-			const what = changed ? `Tags changed in ${changed} file${changed === 1 ? '' : 's'}${backup ? `. How they were is kept in ${backup}` : ''}.` : 'The tags were already that way.';
-			toast(failed ? `${what} ${failed} could not be changed. Run "Put all tags under work-assistant" to try again.` : what);
+			const { changed, failed, backup } = await this.store.updateOld();
+			const what = changed ? `Cards updated${backup ? `. How they were is kept in ${backup}` : ''}.` : 'Nothing to update.';
+			toast(failed ? `${what} ${failed} file${failed === 1 ? '' : 's'} could not be changed. Press Update them again.` : what);
 		} catch (e) {
-			toast(`Tags not changed: ${say(e)}`);
+			toast(`Not updated: ${say(e)}`);
 		}
 		this.redraw();
 	}
@@ -154,7 +176,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		if (!on) return;
 		const p = this.store.path('AGENTS.md');
 		/* a file you changed yourself stays the way you made it */
-		if (!this.app.vault.getAbstractFileByPath(p)) await this.store.saveText(p, withRoot(AGENTS_MD, this.store.nestedAny));
+		if (!this.app.vault.getAbstractFileByPath(p)) await this.store.saveText(p, AGENTS_MD);
 		await this.store.writeIndex(true);
 	}
 	dailySoon = debounce(

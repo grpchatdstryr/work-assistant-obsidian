@@ -10,7 +10,7 @@ export interface Settings extends StoreSettings {
 	/** Keep the today list in the daily note. */
 	daily: boolean;
 }
-export const DEFAULTS: Settings = { folder: 'Work Assistant', plainNames: false, aiFiles: false, daily: false, nestTags: true };
+export const DEFAULTS: Settings = { folder: 'Work Assistant', plainNames: false, aiFiles: false, daily: false };
 
 export class SettingsTab extends PluginSettingTab {
 	constructor(
@@ -52,14 +52,6 @@ export class SettingsTab extends PluginSettingTab {
 				t.setValue(p.settings.plainNames).onChange(async v => {
 					p.settings.plainNames = v;
 					await p.saveSettings();
-				}),
-			);
-		new Setting(el)
-			.setName('One parent tag')
-			.setDesc('Saves your tags as "work-assistant/bible", so your tag list shows one tag to open and close, and nothing here is untagged. On the board you still see and type "bible". Switching this changes the tag lines in every board, and switching it back undoes that. The Work Assistant app can read these files, but shows the long names.')
-			.addToggle(t =>
-				t.setValue(p.settings.nestTags).onChange(async v => {
-					await p.setNestTags(v);
 				}),
 			);
 		new Setting(el)

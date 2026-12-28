@@ -58,13 +58,10 @@ export const nowStamp = (): string => {
 };
 export const newId = (p: string): string => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-/** Milliseconds to "2026-12-21T09:05:00-05:00", the way Work Assistant writes times. */
+/** Milliseconds to "2026-12-21T09:05:00", this device's own time. Obsidian's date and time properties have no time zone. */
 export function msToIso(v: number): string | null {
 	const d = new Date(Math.floor(v / 1000) * 1000);
-	if (Number.isNaN(d.getTime())) return null;
-	const off = -d.getTimezoneOffset();
-	const a = Math.abs(off);
-	return `${isoD(d)}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}${off < 0 ? '-' : '+'}${p2(Math.floor(a / 60))}:${p2(a % 60)}`;
+	return Number.isNaN(d.getTime()) ? null : `${isoD(d)}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 }
 export function isoToMs(s: unknown): number | null {
 	if (typeof s !== 'string') return null;

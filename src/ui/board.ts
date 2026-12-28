@@ -1,6 +1,5 @@
 /* The board: a tab like any other in Obsidian. Header, timeline, six columns. */
 import { Component, ItemView, Menu, Scope, setTooltip } from 'obsidian';
-import { ROOT } from '../core/nest';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
@@ -319,8 +318,9 @@ export class BoardView extends ItemView {
 		const warn = p.store.warnings;
 		const due = !b.demo && reviewDue(b) && p.local('noreview') !== reviewKey();
 		const open = this.local('desc') !== '0';
-		const loose = p.settings.nestTags && b.tagRoot !== ROOT;
-		const key = JSON.stringify([b.id, b.desc, open, due, loose, warn, only, [...hide], [...hide].map(h => p.store.column(b.id, h as Card['status']).length)]);
+		const nested = p.store.boardList().some(x => x.tagRoot);
+		const old = p.store.old > 0 && (nested || p.local('noold') !== '1');
+		const key = JSON.stringify([b.id, b.desc, open, due, old, nested, warn, only, [...hide], [...hide].map(h => p.store.column(b.id, h as Card['status']).length)]);
 		if (key === this.topKey) return;
 		this.topKey = key;
 		el.empty();
@@ -329,19 +329,21 @@ export class BoardView extends ItemView {
 			icon(n, 'triangle-alert');
 			n.createSpan({ text: `Heads up: ${warn[0] ?? ''}${warn.length > 1 ? ` (and ${warn.length - 1} more)` : ''}` });
 		}
-		if (loose) {
+		if (old) {
 			const n = el.createDiv({ cls: 'wa-notice', attr: { role: 'status' } });
-			icon(n, 'tags');
-			n.createSpan({ text: 'Put your board tags under one tag, work-assistant? Your tag list stays short. Only tag lines change, and you can undo it in settings.' });
-			button(n, { text: 'Do it', kind: 'main', onClick: () => void p.setNestTags(true) });
-			button(n, {
-				text: 'Keep them',
-				onClick: () => {
-					p.settings.nestTags = false;
-					void p.saveSettings();
-					this.redraw();
-				},
-			});
+			icon(n, 'calendar-clock');
+			n.createSpan({ text: `Some cards here are saved the old way. Update them? Times become date and time properties${nested ? ', and tags are plain again, like "home"' : ''}.` });
+			button(n, { text: 'Update them', kind: 'main', onClick: () => void p.updateOld() });
+			if (!nested)
+				button(n, {
+					icon: 'x',
+					kind: 'icon',
+					label: 'Leave them as they are',
+					onClick: () => {
+						p.setLocal('noold', '1');
+						this.redraw();
+					},
+				});
 		}
 		if (due) {
 			const n = el.createDiv({ cls: 'wa-notice', attr: { role: 'status' } });

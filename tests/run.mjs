@@ -117,9 +117,9 @@ for (let i = 0; i < 400; i++) {
 }
 
 /* ---------------- the store */
-const fresh = async (folder = 'Work Assistant', plainNames = false, nestTags = false) => {
+const fresh = async (folder = 'Work Assistant', plainNames = false) => {
 	const app = makeApp(new Vault());
-	const store = new Store(app, { folder, plainNames, nestTags });
+	const store = new Store(app, { folder, plainNames });
 	const errors = [];
 	store.onError = m => errors.push(m);
 	const off = ['create', 'modify', 'delete'].map(n => app.vault.on(n, f => store.touch(f)));
@@ -287,102 +287,124 @@ const fresh = async (folder = 'Work Assistant', plainNames = false, nestTags = f
 }
 void cards;
 
-/* ---------------- one parent tag */
+/* ---------------- times: date and time properties in Obsidian, so no time zone at the end */
+{
+	const t = 1766340349000;
+	const iso = dates.msToIso(t);
+	ok(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(iso) && dates.isoToMs(iso) === t, 'a time has no zone and reads back the same');
+	const L = format.localTimes;
+	const at = x => dates.msToIso(dates.isoToMs(x));
+	const card = '---\nid: t1\ntitle: "at: 2026-12-21T09:05:00-05:00"\ncreated: 2026-12-21T09:05:00-05:00\nupdated: "2026-12-21T14:05:00Z"\nmine: 2026-12-21T09:05:00-05:00\ndue: 2026-12-24\ndoneAt: 2026-12-21T09:05:00\n---\ncreated: 2026-12-21T09:05:00-05:00\n';
+	const now = card.replace('\ncreated: 2026-12-21T09:05:00-05:00', `\ncreated: ${at('2026-12-21T09:05:00-05:00')}`).replace('"2026-12-21T14:05:00Z"', at('2026-12-21T14:05:00Z'));
+	eq(L(card), now, 'only our own times change, never your properties, the title or the text');
+	eq(L(L(card)), now, 'twice is the same as once');
+	eq(L(card.replace(/\n/g, '\r\n')), now.replace(/\n/g, '\r\n'), 'windows line ends stay');
+	for (const x of ['no properties', '---\ncreated: 2026-12-21\n---\n', '---\ncreated: soon-05:00\n---\n', '---\ncreated: 2026-13-41T09:05:00-05:00\n---\n', '---\ncreated: 2026-12-21T09:05:00-05:00 # by hand\n---\n', '---\nid: never closed\ncreated: 2026\n']) eq(L(x), x, `left alone: ${x.slice(0, 60)}`);
+	eq([format.parseCard(card, 'x').card.created, format.parseCard(card, 'x').card.updated], [format.parseCard(now, 'x').card.created, format.parseCard(now, 'x').card.updated], 'and it is the same moment');
+}
+
+/* ---------------- files from an older version: times with a zone, and tags 0.2.0 had put under one parent */
 {
 	const { store, v, done, errors } = await fresh();
 	const D = 'Work Assistant/boards/old';
-	const files = {
-		'board.md': '---\nid: old\nname: Old\nlook: blue\ntagStyle: {bible: {c: red}}\nmine: keep\n---\nabout\n',
-		'cards/a--t1.md': '---\nid: t1\ntitle: A\nstatus: ready\ntags: [bible, Money]\nmine: keep\n---\n\ntext #bible\n',
-		'cards/b--t2.md': '---\nid: t2\ntitle: B\nstatus: ready\n---\n',
+	const Z = '2026-12-21T09:05:00-05:00';
+	const T = dates.msToIso(dates.isoToMs(Z));
+	const plain = {
+		'board.md': `---\nid: old\nname: Old\ncreated: ${T}\ntagStyle: {bible: {c: red}}\nmine: keep\n---\nabout\n`,
+		'cards/a--t1.md': `---\nid: t1\ntitle: A\nstatus: ready\ntags: [bible, Money]\ncreated: ${T}\nmine: keep\n---\n\ntext #bible\n`,
+		'cards/b--t2.md': `---\nid: t2\ntitle: B\nstatus: ready\nupdated: ${T}\n---\n`,
 		'cards/c--t3.md': '---\nid: t3\ntitle: C\nstatus: ready\ntags: [work-assistant]\n---\nmine\n',
-		'cards/d--t4.md': '---\r\nid: t4\r\ntitle: D\r\nstatus: ready\r\ntags: [bible]\r\n---\r\nwin\r\n',
+		'cards/d--t4.md': `---\r\nid: t4\r\ntitle: D\r\nstatus: ready\r\ntags: [bible]\r\ncreated: ${T}\r\n---\r\nwin\r\n`,
 		'cards/e.md': 'no properties at all\n',
-		'cards/f--t6.md': '---\nid: t6\ntitle: F\nstatus: ready\ntags: [two words]\n---\n',
+		'cards/f--t6.md': '---\nid: t6\ntitle: F\nstatus: ready\ntags: [work-assistant/mine, x]\n---\n',
 		'cards/g--t7.md': '---\nid: t7\ntitle: G\nstatus: ready\ntags: {a: b}\n---\n',
-		'cards/h--t8.md': '---\nid: t8\ntitle: H\nstatus: ready\ntags: [work-assistant, bible]\n---\n',
 		'people/mike.md': '---\nid: mike\nname: Mike\n---\nnotes\n',
 		'people/ann.md': '---\nid: ann\nname: Ann\ntags: [friend]\n---\n',
-		'inbox/n1.md': '---\nid: n1\nat: 2026-12-21T09:05:00-05:00\n---\na thought\n',
+		'inbox/n1.md': `---\nid: n1\nat: ${T}\n---\na thought\n`,
 		'reports/r.md': '# what i did\n',
 	};
-	const put = async () => { for (const [k, x] of Object.entries(files)) await v.outside(`${D}/${k}`, x); await done(); };
-	const now = () => Object.fromEntries(Object.keys(files).map(k => [k, v.data.get(`${D}/${k}`)]));
-	const seen = () => JSON.stringify(store.all('old').map(t => [t.id, t.title, [...t.tags].sort()]).sort());
-	await put();
-	const plain = seen();
-	const r = await store.nestTags(true);
-	const n = now();
-	eq([r.failed, store.nestedAny], [0, true], 'every file could be changed');
-	eq(seen(), plain, 'the board shows the same tags after the move');
-	ok(n['cards/a--t1.md'] === files['cards/a--t1.md'].replace('[bible, Money]', '[work-assistant/bible, work-assistant/Money]'), 'only the tag line of a card changes');
-	ok(n['cards/d--t4.md'] === files['cards/d--t4.md'].replace('[bible]', '[work-assistant/bible]'), 'windows line ends stay');
-	ok(n['cards/b--t2.md'].includes('tags: [work-assistant]\n') && n['cards/c--t3.md'].includes('tags: [work-assistant/work-assistant]\n'), 'a card with no tags gets the parent, and your own work-assistant tag stays a tag');
-	ok(n['cards/e.md'] === `---\ntags: [work-assistant]\n---\n${files['cards/e.md']}` && n['cards/g--t7.md'] === files['cards/g--t7.md'], 'a note with no properties gets them, odd tags are left alone');
-	ok(['board.md', 'people/mike.md', 'inbox/n1.md', 'reports/r.md'].every(k => n[k].includes('tags: [work-assistant]\n')) && n['people/ann.md'] === files['people/ann.md'], 'boards, people, inbox and reports get the parent, unless they have tags');
-	ok(n['board.md'].includes('tagRoot: work-assistant\n') && n['board.md'].includes('mine: keep\n') && n['board.md'].includes('bible: {c: red}'), 'the board says so, and keeps the rest');
-	const kept = JSON.parse(v.data.get(r.backup));
-	eq([kept.tags[`${D}/cards/a--t1.md`], kept.tags[`${D}/cards/c--t3.md`]], [['bible', 'Money'], ['work-assistant']], 'the old tags are kept in a backup');
-	eq((await store.nestTags(true)).changed, 0, 'doing it twice changes nothing');
-	eq((await store.nestTags(false)).failed, 0, 'and back');
-	eq(now(), files, 'switching it off gives back every file, letter for letter');
-	eq([seen(), store.nestedAny], [plain, false], 'and the same board');
+	/* the same files, the way 0.2.0 left them */
+	const HEAD = '---\ntags: [work-assistant]\n---\n';
+	const old = Object.fromEntries(Object.entries(plain).map(([k, x]) => [k, x.split(T).join(Z)]));
+	old['board.md'] = old['board.md'].replace('mine: keep\n', 'mine: keep\ntags: [work-assistant]\ntagRoot: work-assistant\n');
+	old['cards/a--t1.md'] = old['cards/a--t1.md'].replace('[bible, Money]', '[work-assistant/bible, work-assistant/Money]');
+	old['cards/b--t2.md'] = old['cards/b--t2.md'].replace('status: ready\n', 'status: ready\ntags: [work-assistant]\n');
+	old['cards/c--t3.md'] = old['cards/c--t3.md'].replace('[work-assistant]', '[work-assistant/work-assistant]');
+	old['cards/d--t4.md'] = old['cards/d--t4.md'].replace('[bible]', '[work-assistant/bible]');
+	old['cards/e.md'] = HEAD + old['cards/e.md'];
+	old['cards/f--t6.md'] = old['cards/f--t6.md'].replace('x]', 'work-assistant/x]');
+	old['people/mike.md'] = old['people/mike.md'].replace('name: Mike\n', 'name: Mike\ntags: [work-assistant]\n');
+	old['inbox/n1.md'] = old['inbox/n1.md'].replace(`${Z}\n`, `${Z}\ntags: [work-assistant]\n`);
+	old['reports/r.md'] = HEAD + old['reports/r.md'];
+	const lists = {
+		'tags-2026-12-28-14-37.json': JSON.stringify({ tags: { [`${D}/cards/a--t1.md`]: ['bible', 'Money'], [`${D}/cards/f--t6.md`]: ['work-assistant/mine', 'x'] } }),
+		'tags-2026-12-28-14-37-2.json': JSON.stringify({ tags: { [`${D}/cards/a--t1.md`]: ['work-assistant/bible', 'work-assistant/Money'] } }),
+		'tags-2026-12-28-14-39.json': 'broken',
+	};
+	for (const [k, x] of Object.entries(lists)) await v.outside(`Work Assistant/backup/${k}`, x);
+	const put = async files => { for (const [k, x] of Object.entries(files)) await v.outside(`${D}/${k}`, x); await done(); };
+	const now = () => Object.fromEntries(Object.keys(plain).map(k => [k, v.data.get(`${D}/${k}`)]));
+	const seen = () => JSON.stringify(store.all('old').map(t => [t.id, t.title, t.created ?? 0, [...t.tags].sort()]).sort());
+	await put(plain);
+	const want = seen();
+	eq(store.old, 0, 'nothing to update on a board that is fine');
+	eq((await store.updateOld()).changed, 0, 'and updating it changes nothing');
+	await put(old);
+	ok(store.old > 0, 'an old board is noticed');
+	eq(store.cards.get('t1').tags, ['bible', 'money'], 'and shows plain tags before the update');
+	/* editing before the update keeps it readable */
+	await store.setCard('t3', { tags: ['work-assistant', 'new'] });
+	await store.setCard('t2', { next: 'go' });
+	await done();
+	eq([store.cards.get('t3').tags, store.cards.get('t2').tags], [['work-assistant', 'new'], []], 'edits before the update read back right');
+	ok(v.data.get(`${D}/cards/b--t2.md`).includes(`updated: `) && !v.data.get(`${D}/cards/b--t2.md`).includes('-05:00'), 'a card you change gets the new times by itself');
+	await put(old);
+	const r = await store.updateOld();
+	eq([r.failed, now()], [0, plain], 'the update gives plain tags and good times, letter for letter, and keeps a tag you nested yourself');
+	eq([seen(), store.old, store.warnings], [want, 0, []], 'same board, nothing left to update');
+	const kept = JSON.parse(v.data.get(r.backup)).properties;
+	ok(old['cards/a--t1.md'].startsWith(kept[`${D}/cards/a--t1.md`]) && kept[`${D}/board.md`].includes('tagRoot'), 'the old properties are in a backup');
+
+	/* only times are old, like files the Work Assistant app wrote. your own nested tags are not ours to touch */
+	const zoned = Object.fromEntries(Object.entries(plain).map(([k, x]) => [k, x.split(T).join(Z)]));
+	await put(zoned);
+	eq(store.old, 5, 'files with a time zone are counted');
+	await store.updateOld();
+	eq([now(), store.old], [plain, 0], 'and only their times change');
 
 	/* stopped half way, at every step: nothing reads wrong, and running it again finishes the job */
-	await store.nestTags(true);
-	const all = now();
 	const real = v.process.bind(v);
-	for (const on of [true, false]) {
-		const [from, to] = on ? [files, all] : [all, files];
-		for (let stop = 0; stop < 26; stop++) {
-			for (const [k, x] of Object.entries(from)) await v.outside(`${D}/${k}`, x);
-			await done();
-			let i = 0;
-			v.process = async (f, fn) => { if (i++ >= stop) throw new Error('stopped'); return real(f, fn); };
-			await store.nestTags(on);
-			v.process = real;
-			await store.scan();
-			/* a tagless card, or your own work-assistant tag, may not flip */
-			const t = id => store.cards.get(id).tags;
-			const half = [t('t1').map(x => x.replace('work-assistant/', '')).sort(), t('t2')];
-			if (JSON.stringify(half) !== JSON.stringify([['bible', 'money'], []]) || !t('t3').some(x => /work-assistant$/.test(x))) fails.push(`${on ? 'on' : 'off'} stopped after ${stop}: ${JSON.stringify([half, t('t3')])}`);
-			else pass++;
-			await store.nestTags(on);
-			await store.scan();
-			eq([now(), seen()], [to, plain], `${on ? 'on' : 'off'}, stopped after ${stop} files, then run again`);
-		}
+	for (let stop = 0; stop < 40; stop++) {
+		await put(old);
+		let i = 0;
+		v.process = async (f, fn) => { if (i++ >= stop) throw new Error('stopped'); return real(f, fn); };
+		await store.updateOld();
+		v.process = real;
+		await store.scan();
+		const t = id => store.cards.get(id).tags.map(x => x.replace(/^work-assistant\//, '')).sort();
+		eq([t('t1'), t('t2'), t('t3')], [['bible', 'money'], [], ['work-assistant']], `stopped after ${stop}: the board still reads right`);
+		ok(store.old > 0 || JSON.stringify(now()) === JSON.stringify(plain), `stopped after ${stop}: it still offers the rest`);
+		await store.updateOld();
+		eq([now(), seen()], [plain, want], `stopped after ${stop} files, then run again`);
 	}
 	eq(errors, [], 'no errors');
 	store.close();
 }
 {
-	const { store, v, text, done } = await fresh('Work Assistant', false, true);
+	const { store, v, text, done } = await fresh();
 	const bid = await store.addBoard({ name: 'New' });
-	const a = await store.addCard(bid, { title: 'one', tags: ['bible', 'work-assistant/x'] });
-	const b = await store.addCard(bid, { title: 'two' });
+	const a = await store.addCard(bid, { title: 'one', tags: ['bible', 'work-assistant/x'], status: 'done' });
 	const pid = await store.addPerson(bid, { name: 'Mike' });
 	await store.addNote(bid, 'thought');
-	await done();
-	eq([store.cards.get(a).tags, store.cards.get(b).tags, [...store.tagCounts(bid).keys()]], [['bible', 'x'], [], ['bible', 'x']], 'a new board shows plain tags');
-	ok(text(a).includes('tags: [work-assistant/bible, work-assistant/x]') && text(b).includes('tags: [work-assistant]'), 'and saves them under the parent');
-	ok([...v.data].filter(([p]) => p.endsWith('.md')).every(([, x]) => /^tags: \[work-assistant/m.test(x)), 'no file of a new board is untagged');
-	await store.setCard(a, { tags: [] });
-	await store.setCard(b, { tags: ['work-assistant', 'q'], next: 'go' });
-	await done();
-	ok(text(a).includes('tags: [work-assistant]') && text(b).includes('tags: [work-assistant/work-assistant, work-assistant/q]'), 'changing tags keeps the parent');
-	eq([store.cards.get(a).tags, store.cards.get(b).tags], [[], ['work-assistant', 'q']], 'and reads back the same');
-	await v.outside(store.cards.get(a).path, text(a).replace('[work-assistant]', '[stray]'));
-	await done();
-	eq(store.cards.get(a).tags, ['stray'], 'a plain tag from outside is read');
-	await store.setCard(a, { next: 'x' });
-	await done();
-	ok(text(a).includes('tags: [work-assistant/stray]'), 'and goes under the parent with the next change');
 	await store.setPerson(bid, pid, { role: 'boss' });
+	await store.setCard(a, { archived: true, archivedAt: Date.now() });
 	await done();
-	ok(!store.warnings.length, 'no warnings');
+	ok(text(a).includes('tags: [bible, work-assistant/x]') && ![...v.data.values()].some(x => /^tagRoot|^tags: \[work-assistant\]/m.test(x)), 'new files have the tags you typed and nothing else');
+	const times = [...v.data.values()].flatMap(x => x.match(/^(created|updated|doneAt|archivedAt|at): .*$/gm) ?? []);
+	ok(times.length === 6 && times.every(x => /: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(x)), `every time is one Obsidian takes: ${times.join(', ')}`);
+	eq([store.old, store.warnings], [0, []], 'and nothing to update');
 	store.close();
 }
-
 const wa = process.env.WA ?? join(here, '../../work-assistant');
 if (existsSync(join(wa, 'app/js/folder.js'))) await parity({ wa, core, fresh, ok, eq });
 else console.log('Work Assistant is not next to this folder, so the side by side check was skipped.');

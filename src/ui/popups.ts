@@ -1,5 +1,4 @@
 /* The popups around the board: quick add, inbox, parked ideas, people, all cards, archive, wins, report, daily summary. */
-import { ROOT, withRoot } from '../core/nest';
 import { Component } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card, Parked, Status } from '../core/types';
@@ -720,7 +719,7 @@ export class ReportPopup extends TextPopup {
 		const name = `what-i-did-${this.all ? '' : `${slug(this.board.name)}-`}${this.range[0]}-to-${this.range[1]}.md`;
 		const dir = this.all ? store.path('reports') : `${this.board.folder}/reports`;
 		try {
-			const f = await store.saveText(`${dir}/${name}`, withRoot(this.text, this.all ? store.nestedAny : store.boards.get(this.board.id)?.tagRoot === ROOT));
+			const f = await store.saveText(`${dir}/${name}`, this.text);
 			toast(`Saved: ${f.path}`);
 		} catch (e) {
 			toast(`Not saved: ${say(e)}`);

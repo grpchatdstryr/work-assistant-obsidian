@@ -334,6 +334,25 @@ export function changeFile(raw: string, order: string[], c: FileChange): string 
 	d.head = head.length || d.head ? head : null;
 	return joinDoc(d);
 }
+const ZONED = /T\d{2}:?\d{2}\S*(?:Z|[+-]\d{2}(?::?\d{2})?)["']?[ \t]*$/im;
+/** Times with a time zone at the end, like Work Assistant writes them, become times Obsidian takes as date and time:
+    the same moment, on this device's clock. Nothing else in the file changes. */
+export function localTimes(raw: string): string {
+	if (!ZONED.test(raw)) return raw;
+	const d = split(raw);
+	if (!d.head) return raw;
+	let hit = false;
+	d.head = d.head.map(l => {
+		const m = /^(["']?)([A-Za-z]+)\1:[ \t]+(["']?)(\S+)\3[ \t]*$/.exec(l);
+		if (!m || !TIME_KEYS.has(m[2] ?? '') || !ZONED.test(m[4] ?? '')) return l;
+		const ms = isoToMs(m[4]);
+		const now = ms === null ? null : msToIso(ms);
+		if (!now) return l;
+		hit = true;
+		return `${m[2] ?? ''}: ${now}`;
+	});
+	return hit ? joinDoc(d) : raw;
+}
 /** A new file from scratch. */
 export const newFile = (order: string[], c: FileChange): string => changeFile('---\n---\n', order, c);
 
@@ -346,7 +365,7 @@ export const emptyCard = (): CardData => ({
 	...CARD_DEFAULTS,
 });
 
-export function parseCard(raw: string, fallback: string): { id: string; card: CardData; warn: string; raw: string[] } {
+export function parseCard(raw: string, fallback: string): { id: string; card: CardData; warn: string } {
 	const { f, body, warn } = readFields(raw);
 	const warns = warn ? [warn] : [];
 	const card = emptyCard();
@@ -392,7 +411,7 @@ export function parseCard(raw: string, fallback: string): { id: string; card: Ca
 	card.doneAt = time(f.doneAt);
 	card.archivedAt = time(f.archivedAt);
 	if (typeof f.archived === 'boolean') card.archived = f.archived;
-	return { id, card, warn: warns.join('. '), raw: list(f.tags) };
+	return { id, card, warn: warns.join('. ') };
 }
 
 /** What changed on a card, as file changes. `after` is the whole card with the change in it. */

@@ -2,7 +2,6 @@
    an AI or another device wrote on the card meanwhile stays. */
 import { Component, Menu, setIcon, setTooltip } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
-import { ROOT } from '../core/nest';
 import type { Board, Card, CardData, Energy, Status } from '../core/types';
 import { COLS } from '../core/types';
 import { emptyCard } from '../core/format';
@@ -309,10 +308,7 @@ export class CardEditor extends Popup {
 			values: src.tags,
 			placeholder: 'Add a tag',
 			name: 'tag',
-			clean: v => {
-				const g = v.trim().replace(/^#/, '').toLowerCase();
-				return this.board.tagRoot === ROOT && g.startsWith(`${ROOT}/`) ? g.slice(ROOT.length + 1) : g;
-			},
+			clean: v => v.trim().replace(/^#/, '').toLowerCase(),
 			suggest: (q, have) => suggestTags(store.tagCounts(this.board.id), q.replace(/^#/, ''), have),
 			fresh: q => (store.tagCounts(this.board.id).has(q.replace(/^#/, '').toLowerCase()) ? '' : `New tag: ${q.replace(/^#/, '').toLowerCase()}`),
 			draw: (el, v) => void tagPill(el, v, now()),

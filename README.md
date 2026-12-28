@@ -43,7 +43,7 @@ Work Assistant/
       people/           one note per person
       inbox/            one note per thought
   trash/                deleted boards wait here
-  backup/               old tags, from when they were moved
+  backup/               old properties, from when cards were updated
 ```
 
 A card:
@@ -54,9 +54,10 @@ id: tmx1k2abc
 title: Call the plumber
 status: ready
 priority: high
-tags: [work-assistant/home]
+tags: [home]
 due: 2026-12-24
 next: Find the number
+created: 2026-12-21T09:05:00
 ---
 
 What you know so far.
@@ -68,7 +69,9 @@ The sink is dry.
 
 The plugin changes only the lines it has to. Properties and text it doesn't know stay exactly as you wrote them.
 
-**Tags** are saved under one parent, `work-assistant/home`, so they don't fill up your tag list and nothing here is untagged. On the board you still see and type `home`. Boards you had before get a button that does it. Before it changes anything it keeps a list of the old tags in `backup/`. One switch in the settings turns it on or off for every board. The Work Assistant app reads these files too, but shows the long names, so switch it off if you use both on one folder.
+**Times** (`created`, `updated`, `doneAt`, `archivedAt`) are Date & time properties, and `due` is a Date. The Work Assistant app adds a time zone to its times, which Obsidian doesn't take. Cards from the app, or from an older version of this plugin, get a button on the board that updates them. It keeps the old properties in `backup/` first. The app reads both kinds.
+
+**Too many tags in your tag list?** With [Notebook Navigator](https://github.com/johansan/notebook-navigator), put `/Work Assistant` in its "Hide folders" setting. The boards still work, and their tags and untagged notes leave the list.
 
 ## Keys
 
