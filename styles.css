@@ -2139,6 +2139,13 @@ body.wa-dragging * {
 	.wa .wa-key { display: none; }
 }
 @container wa (max-width: 440px) {
+	.wa-root button.wa-board-name {
+		flex: 1 1 0;
+		justify-content: flex-start;
+	}
+	.wa-root button.wa-new span:not(.wa-ic) {
+		display: none;
+	}
 	.wa-root .wa-time-head .wa-seg button {
 		padding: 0 7px;
 	}
