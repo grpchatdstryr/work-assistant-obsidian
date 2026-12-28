@@ -1,0 +1,277 @@
+/* Boards and tags: make a board, change it, delete it, get it back, and give tags a color, an icon and a note. */
+import type WorkAssistantPlugin from '../main';
+import type { Board, TagStyle } from '../core/types';
+import { ICON_WORDS } from '../core/iconwords';
+import { fmtD } from '../core/dates';
+import { Confirm, Popup, button, icon, say, toast } from './kit';
+import { TAG_COLORS, tagPill } from './tags';
+
+export const LOOKS: [string, string][] = [
+	['', 'Your theme'],
+	['neutral', 'Neutral'],
+	['blue', 'Blue'],
+	['brown', 'Brown'],
+	['purple', 'Purple'],
+];
+
+export class NewBoardPopup extends Popup {
+	constructor(plugin: WorkAssistantPlugin) {
+		super(plugin, 'New board', 'small');
+		const name = this.input(this.field(this.contentEl, 'Name'), { placeholder: 'Like: school, house or work', max: 80 });
+		const err = this.contentEl.createEl('p', { cls: 'wa-error', attr: { role: 'alert' } });
+		this.dirty = () => !!name.value.trim();
+		const { right } = this.bar();
+		this.cancel(right);
+		const go = this.main(right, 'Make board', async () => {
+			const v = name.value.trim();
+			if (!v) {
+				err.setText('Give it a name first.');
+				return;
+			}
+			go.disabled = true;
+			try {
+				const id = await plugin.store.addBoard({ name: v });
+				this.finish();
+				await plugin.openBoard(id);
+			} catch (e) {
+				err.setText(`Not made: ${say(e)}`);
+				go.disabled = false;
+			}
+		});
+		name.addEventListener('keydown', e => {
+			if (e.key !== 'Enter' || e.isComposing || e.ctrlKey || e.metaKey) return;
+			e.preventDefault();
+			go.click();
+		});
+		window.setTimeout(() => name.focus(), 0);
+	}
+}
+
+export class BoardSettings extends Popup {
+	constructor(plugin: WorkAssistantPlugin, b: Board) {
+		super(plugin, 'Board settings');
+		const el = this.contentEl;
+		const { store } = plugin;
+		const name = this.input(this.field(el, 'Name'), { value: b.name, max: 80 });
+		const desc = this.area(this.field(el, 'About this board', 'shows on top of the board'), { value: b.desc, rows: 4, placeholder: 'What is this board for? Links and lists work.' });
+		let look = b.look;
+		const lw = this.field(el, 'Color', 'the four colors show in dark mode');
+		const row = lw.createDiv({ cls: 'wa-flags', attr: { role: 'radiogroup', 'aria-label': 'Color' } });
+		const draw = () => {
+			row.empty();
+			for (const [k, n] of LOOKS) {
+				const x = row.createEl('button', { cls: `wa-flag wa-look${k ? ` is-look-${k}` : ''}`, attr: { type: 'button', role: 'radio', 'aria-checked': String(k === look), 'aria-pressed': String(k === look) } });
+				x.createSpan({ cls: 'wa-swatch' });
+				x.createSpan({ text: n });
+				x.addEventListener('click', () => {
+					look = k;
+					plugin.look(this.modalEl, { ...b, look });
+					draw();
+				});
+			}
+		};
+		plugin.look(this.modalEl, b);
+		draw();
+		const err = el.createEl('p', { cls: 'wa-error', attr: { role: 'alert' } });
+		el.createEl('p', { cls: 'wa-path', text: `${b.folder}/board.md` });
+		this.dirty = () => name.value.trim() !== b.name || desc.value.trim() !== b.desc.trim() || look !== b.look;
+		const { left, right } = this.bar();
+		button(left, { icon: 'tags', kind: 'icon', label: 'Tags: colors and icons', onClick: () => plugin.openTags() });
+		button(left, { icon: 'file-text', kind: 'icon', label: 'Open as a note', onClick: () => plugin.leave(() => void plugin.openNote(`${b.folder}/board.md`)) });
+		button(left, {
+			icon: 'trash-2',
+			kind: 'icon',
+			label: 'Delete this board',
+			onClick: () => {
+				const n = store.all(b.id).length;
+				new Confirm(plugin, `Delete ${b.name}?`, `The board and its ${n} card${n === 1 ? '' : 's'} move to a trash folder. You can get them back from "Deleted boards" in the board menu.`, 'Delete board', async () => {
+					this.finish();
+					await deleteBoard(plugin, b);
+				}).open();
+			},
+		});
+		this.cancel(right);
+		this.main(right, 'Save', async () => {
+			const v = name.value.trim();
+			if (!v) {
+				err.setText('Give it a name first.');
+				return;
+			}
+			try {
+				await store.setBoard(b.id, { ...(v === b.name ? {} : { name: v }), ...(desc.value.trim() === b.desc.trim() ? {} : { desc: desc.value.trim() }), ...(look === b.look ? {} : { look }) });
+				this.finish();
+			} catch (e) {
+				err.setText(`Not saved: ${say(e)}`);
+			}
+		});
+	}
+}
+export async function deleteBoard(plugin: WorkAssistantPlugin, b: Board): Promise<void> {
+	const { store } = plugin;
+	try {
+		const path = await store.removeBoard(b.id);
+		plugin.setBoard(store.boardList()[0]?.id ?? '');
+		toast(`Deleted ${b.name}`, async () => {
+			const id = await store.restoreBoard(path);
+			if (id) await plugin.openBoard(id);
+		});
+	} catch (e) {
+		toast(`Not deleted: ${say(e)}`);
+	}
+}
+export class TrashPopup extends Popup {
+	override onOpen(): void {
+		super.onOpen();
+		void this.draw();
+	}
+	private async draw(): Promise<void> {
+		const l = await this.plugin.store.trashed();
+		const el = this.contentEl;
+		el.empty();
+		el.createEl('p', { cls: 'wa-dim', text: `They wait in ${this.plugin.store.path('trash')}. Nothing in there is ever deleted for you.` });
+		if (!l.length) {
+			el.createEl('p', { cls: 'wa-empty', text: 'No deleted boards.' });
+			return;
+		}
+		const ul = el.createEl('ul', { cls: 'wa-rows' });
+		for (const x of l) {
+			const li = ul.createEl('li');
+			icon(li, 'square-kanban');
+			const t = li.createDiv({ cls: 'wa-rows-text' });
+			t.createDiv({ text: x.name });
+			t.createEl('small', { text: `Deleted ${fmtD(x.day)} · ${x.cards} card${x.cards === 1 ? '' : 's'}` });
+			button(li, {
+				text: 'Bring back',
+				onClick: () => {
+					void this.plugin.store
+						.restoreBoard(x.path)
+						.then(async id => {
+							this.finish();
+							if (id) await this.plugin.openBoard(id);
+							toast(`${x.name} is back`);
+						})
+						.catch(e => toast(`Not restored: ${say(e)}`));
+				},
+			});
+		}
+	}
+}
+
+export class TagsPopup extends Popup {
+	private picking = '';
+	private q = '';
+	private off: (() => void) | null = null;
+	constructor(
+		plugin: WorkAssistantPlugin,
+		private bid: string,
+		private only = '',
+	) {
+		super(plugin, 'Tags');
+		this.picking = only;
+	}
+	override onOpen(): void {
+		super.onOpen();
+		this.off = this.plugin.store.onChange(() => this.draw());
+		this.draw();
+	}
+	override onClose(): void {
+		this.off?.();
+		super.onClose();
+	}
+	private set(g: string, p: TagStyle): void {
+		const b = this.plugin.store.boards.get(this.bid);
+		if (!b) return;
+		const s: TagStyle = { ...(Object.hasOwn(b.tagStyle, g) ? b.tagStyle[g] : {}), ...p };
+		for (const k of ['c', 'i', 'd'] as const) if (!s[k]) delete s[k];
+		const all = { ...b.tagStyle };
+		if (Object.keys(s).length) all[g] = s;
+		else delete all[g];
+		void this.plugin.store.setBoard(b.id, { tagStyle: all }).catch(() => {});
+	}
+	private draw(): void {
+		const b = this.plugin.store.boards.get(this.bid);
+		if (!b) {
+			this.finish();
+			return;
+		}
+		const el = this.contentEl;
+		/* a note you are typing stays until you leave the box */
+		const typing = el.doc.activeElement;
+		if (typing?.instanceOf(HTMLInputElement) && el.contains(typing) && typing.dataset.note !== undefined) return;
+		const at = el.scrollTop;
+		const all = [...this.plugin.store.tagCounts(b.id).keys()].sort();
+		const tags = this.only && all.includes(this.only) ? [this.only] : all;
+		this.titleEl.setText(this.only ? `Tag: ${this.only}` : 'Tags');
+		el.empty();
+		el.createEl('p', { cls: 'wa-dim', text: `Pick a color and an icon${this.only ? '' : ' for each tag'}, and add a short note. Tip: click any tag on a card to get here.` });
+		if (this.only && all.length > 1)
+			button(el, {
+				text: 'Show all tags',
+				kind: 'link',
+				onClick: () => {
+					this.only = '';
+					this.picking = '';
+					this.draw();
+				},
+			});
+		if (!tags.length) el.createEl('p', { cls: 'wa-empty', text: 'No tags yet. Add tags in a card, then style them here.' });
+		for (const g of tags) this.row(el.createDiv({ cls: 'wa-tagrow' }), g, b);
+		el.scrollTop = at;
+	}
+	private row(w: HTMLElement, g: string, b: Board): void {
+		const st: TagStyle = (Object.hasOwn(b.tagStyle, g) ? b.tagStyle[g] : undefined) ?? {};
+		const h = w.createDiv({ cls: 'wa-row' });
+		tagPill(h, g, b);
+		h.createSpan({ cls: 'wa-gap' });
+		const pick = button(h, {
+			icon: st.i || 'smile-plus',
+			text: st.i ? 'Change icon' : 'Add icon',
+			onClick: () => {
+				this.picking = this.picking === g ? '' : g;
+				this.q = '';
+				this.draw();
+			},
+		});
+		pick.setAttribute('aria-expanded', String(this.picking === g));
+		const d = this.input(w, { value: st.d, placeholder: `What ${g} means, like: servers, networking`, max: 120 });
+		d.dataset.note = '';
+		d.setAttribute('aria-label', `Note for ${g}`);
+		d.addEventListener('change', () => this.set(g, { d: d.value.trim() }));
+		const sw = w.createDiv({ cls: 'wa-swatches', attr: { role: 'group', 'aria-label': `Color for ${g}` } });
+		for (const c of ['', ...TAG_COLORS]) {
+			const x = sw.createEl('button', { cls: `wa-swatch${c ? ` wa-c-${c}` : ' is-none'}`, attr: { type: 'button', 'aria-label': c || 'No color', 'aria-pressed': String((st.c ?? '') === c) } });
+			x.addEventListener('click', () => this.set(g, { c }));
+		}
+		if (this.picking !== g) return;
+		const p = w.createDiv({ cls: 'wa-icons' });
+		const names = Object.keys(ICON_WORDS);
+		const s = this.input(p, { type: 'search', value: this.q, placeholder: `Search ${names.length} icons, like money or music` });
+		s.setAttribute('aria-label', 'Search icons');
+		const grid = p.createDiv({ cls: 'wa-icon-grid' });
+		const fill = () => {
+			grid.empty();
+			const q = this.q.trim().toLowerCase();
+			const none = button(grid, { text: 'None', onClick: () => this.choose(g, '') });
+			none.setAttribute('aria-pressed', String(!st.i));
+			const hits = names
+				.filter(n => !q || n.includes(q) || q.split(/\s+/).every(x => `${n} ${ICON_WORDS[n] ?? ''}`.split(/[ -]/).some(k => k.startsWith(x))))
+				.sort((x, y) => (q ? Number(y.includes(q)) - Number(x.includes(q)) : 0));
+			for (const n of hits) {
+				const x = button(grid, { icon: n, kind: 'icon', label: n.replace(/-/g, ' '), onClick: () => this.choose(g, n) });
+				x.setAttribute('aria-pressed', String(st.i === n));
+			}
+			if (!hits.length) grid.createEl('p', { cls: 'wa-dim', text: 'No icon for that. Try another word.' });
+		};
+		s.addEventListener('input', () => {
+			this.q = s.value;
+			fill();
+		});
+		fill();
+		this.focus(s);
+	}
+	private choose(g: string, i: string): void {
+		this.picking = '';
+		this.set(g, { i });
+		this.draw();
+	}
+}

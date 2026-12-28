@@ -1,0 +1,9 @@
+{
+	"id": "work-assistant",
+	"name": "Work Assistant",
+	"version": "0.1.0",
+	"minAppVersion": "1.8.7",
+	"description": "Run your work on a calm kanban board where every card is a note: today list, timeline, inbox, people, focus and a weekly review.",
+	"author": "Nathan Patrick",
+	"isDesktopOnly": false
+}

@@ -1,0 +1,333 @@
+import { Plugin, TFile, debounce, parseYaml } from 'obsidian';
+import type { Menu } from 'obsidian';
+import type { Board, Card } from './core/types';
+import { yaml } from './core/format';
+import { AGENTS_MD } from './core/aifiles';
+import { isoD, today0 } from './core/dates';
+import { Store } from './store';
+import { Actions } from './actions';
+import type { Settings } from './settings';
+import { DEFAULTS, SettingsTab } from './settings';
+import { addCommands, fromNote, fromSelection } from './commands';
+import { writeToday } from './dailynote';
+import { makeWelcome } from './welcome';
+import { DragControl } from './ui/drag';
+import type { Popup } from './ui/kit';
+import { say, toast } from './ui/kit';
+import { BOARD_VIEW, BoardView } from './ui/board';
+import { SIDE_VIEW, SideView } from './ui/side';
+import type { Prefill } from './ui/editor';
+import { BlockedAsk, CardEditor } from './ui/editor';
+import type { QuickAddStart } from './ui/popups';
+import { AllPopup, ArchivePopup, DailyPopup, InboxPopup, ParkPopup, ParkQuick, PeoplePopup, PersonPopup, QuickAddPopup, ReportPopup, WinsPopup } from './ui/popups';
+import { ReviewPopup } from './ui/review';
+import { BoardSettings, NewBoardPopup, TagsPopup, TrashPopup } from './ui/manage';
+import { FocusPopup } from './ui/focus';
+import { GuidePopup, KeysPopup } from './ui/help';
+import { cardMenu, columnMenu } from './ui/menus';
+import { ZOOM } from './ui/timeline';
+
+const LOOKS = ['neutral', 'blue', 'brown', 'purple'];
+
+export default class WorkAssistantPlugin extends Plugin {
+	settings: Settings = { ...DEFAULTS };
+	store!: Store;
+	act!: Actions;
+	drag!: DragControl;
+	/** Popups that are open now, oldest first. */
+	popups = new Set<Popup>();
+	/** The card under the mouse. */
+	hovered = '';
+	/** The card that gets the focus back after the next draw. */
+	refocus = '';
+	private redraws = new Set<() => void>();
+	private day = '';
+
+	override async onload(): Promise<void> {
+		yaml.parse = parseYaml;
+		await this.loadSettings();
+		this.store = new Store(this.app, this.settings);
+		this.act = new Actions(this);
+		this.drag = new DragControl(this);
+		this.store.onError = m => toast(m);
+		this.store.onBlocked = id => {
+			const t = this.store.cards.get(id);
+			const b = t && this.store.boards.get(t.board);
+			if (t && b && t.status === 'blocked' && !t.blockers.trim() && !this.popups.size) new BlockedAsk(this, b, t).open();
+		};
+		this.registerView(BOARD_VIEW, leaf => new BoardView(leaf, this));
+		this.registerView(SIDE_VIEW, leaf => new SideView(leaf, this));
+		this.registerHoverLinkSource(this.manifest.id, { display: this.manifest.name, defaultMod: true });
+		this.addRibbonIcon('square-kanban', 'Open Work Assistant', () => void this.openBoard());
+		this.addSettingTab(new SettingsTab(this.app, this));
+		addCommands(this);
+		this.registerEvent(
+			this.app.workspace.on('active-leaf-change', leaf => {
+				if (leaf?.view instanceof BoardView && leaf.view.board) this.setBoard(leaf.view.board.id);
+			}),
+		);
+		this.registerEvent(this.app.workspace.on('editor-menu', (m, ed, ctx) => {
+			if (this.board && ed.somethingSelected()) m.addItem(i => i.setTitle('Make a card from the selection').setIcon('square-kanban').onClick(() => fromSelection(this, ed, ctx.file)));
+		}));
+		this.registerEvent(this.app.workspace.on('file-menu', (m, f) => f instanceof TFile && this.fileMenu(m, f)));
+		this.app.workspace.onLayoutReady(() => void this.begin());
+	}
+	/** The vault is ready: read the boards, and from now on listen for changes. */
+	private async begin(): Promise<void> {
+		const { vault } = this.app;
+		this.registerEvent(vault.on('create', f => this.store.touch(f)));
+		this.registerEvent(vault.on('modify', f => this.store.touch(f)));
+		this.registerEvent(vault.on('delete', f => this.store.touch(f)));
+		this.registerEvent(vault.on('rename', (f, old) => this.store.touch(f, old)));
+		await this.store.scan();
+		this.register(this.store.onChange(() => this.dailySoon()));
+		if (this.settings.aiFiles) await this.setAiFiles(true).catch(e => toast(`Could not write the files for AI helpers: ${say(e)}`));
+		const tick = () => {
+			const d = isoD(today0());
+			if (d === this.day) return;
+			this.day = d;
+			void this.store.rollTomorrow().catch(() => {});
+			this.redraw();
+			this.dailySoon();
+		};
+		tick();
+		this.registerInterval(window.setInterval(tick, 60_000));
+	}
+	override onunload(): void {
+		this.drag.cancel();
+		for (const p of [...this.popups].reverse()) p.finish();
+		this.store.close();
+		this.redraws.clear();
+	}
+	private fileMenu(m: Menu, f: TFile): void {
+		const what = this.store.whatIs(f.path);
+		if (what?.kind === 'card') m.addItem(i => i.setTitle('Open as a card').setIcon('square-kanban').onClick(() => this.openCard(what.id)));
+		else if (this.board && f.extension === 'md' && !this.store.owns(f.path)) m.addItem(i => i.setTitle('Make a card from this note').setIcon('square-kanban').onClick(() => fromNote(this, f)));
+	}
+
+	/* ---------------- settings, and small things remembered on this device only */
+	async loadSettings(): Promise<void> {
+		const d = ((await this.loadData()) ?? {}) as Partial<Record<keyof Settings, unknown>>;
+		const s = this.settings;
+		if (typeof d.folder === 'string' && d.folder.trim()) s.folder = d.folder;
+		for (const k of ['plainNames', 'aiFiles', 'daily'] as const) s[k] = d[k] === true;
+	}
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
+	}
+	override async onExternalSettingsChange(): Promise<void> {
+		await this.loadSettings();
+		await this.store.scan();
+	}
+	local(key: string): string {
+		const v: unknown = this.app.loadLocalStorage(`work-assistant:${key}`);
+		return typeof v === 'string' ? v : '';
+	}
+	setLocal(key: string, value: string): void {
+		this.app.saveLocalStorage(`work-assistant:${key}`, value || null);
+	}
+	get zoom(): number {
+		const n = Number(this.local('zoom'));
+		return ZOOM.some(z => z[0] === n) ? n : 30;
+	}
+	set zoom(n: number) {
+		this.setLocal('zoom', String(n));
+	}
+	async setAiFiles(on: boolean): Promise<void> {
+		this.settings.aiFiles = on;
+		await this.saveSettings();
+		if (!on) return;
+		const p = this.store.path('AGENTS.md');
+		/* a file you changed yourself stays the way you made it */
+		if (!this.app.vault.getAbstractFileByPath(p)) await this.store.saveText(p, AGENTS_MD);
+		await this.store.writeIndex(true);
+	}
+	dailySoon = debounce(
+		() => {
+			if (this.settings.daily && this.store.loaded) void writeToday(this).catch(e => toast(`The daily note was not changed: ${say(e)}`));
+		},
+		1500,
+		true,
+	);
+
+	/* ---------------- the board you are on */
+	get boardId(): string {
+		return this.local('board');
+	}
+	get board(): Board | null {
+		return this.store.boards.get(this.boardId) ?? this.store.boardList()[0] ?? null;
+	}
+	setBoard(bid: string): void {
+		if (bid === this.boardId) return;
+		this.setLocal('board', bid);
+		this.hovered = '';
+		this.redraw();
+	}
+	redraw(): void {
+		this.redraws.forEach(fn => fn());
+	}
+	onRedraw(fn: () => void): () => void {
+		this.redraws.add(fn);
+		return () => this.redraws.delete(fn);
+	}
+	/** The board tab you see, if any. */
+	boardView(): BoardView | null {
+		const l = this.app.workspace.getLeavesOfType(BOARD_VIEW).map(x => x.view).filter((v): v is BoardView => v instanceof BoardView);
+		return this.app.workspace.getActiveViewOfType(BoardView) ?? l.find(v => v.containerEl.isShown()) ?? null;
+	}
+	/** The card you point at, tabbed to, or have open as a note. */
+	cardInView(): Card | null {
+		const v = this.app.workspace.getActiveViewOfType(BoardView);
+		const f = this.app.workspace.getActiveFile();
+		const what = !v && f ? this.store.whatIs(f.path) : null;
+		return this.store.cards.get(v?.under() || (what?.kind === 'card' ? what.id : '')) ?? null;
+	}
+	/** Puts a board's own color on an element, or takes it off. */
+	look(el: HTMLElement, b: Board | null | undefined): void {
+		const l = b && LOOKS.includes(b.look) ? b.look : '';
+		if (l) el.dataset.look = l;
+		else delete el.dataset.look;
+	}
+	async openBoard(bid?: string): Promise<void> {
+		const { workspace } = this.app;
+		if (bid) this.setBoard(bid);
+		const have = this.boardView() ?? workspace.getLeavesOfType(BOARD_VIEW)[0];
+		let leaf = have instanceof BoardView ? have.leaf : have;
+		if (!leaf) {
+			const now = workspace.getActiveViewOfType(BoardView);
+			leaf = now?.leaf ?? workspace.getLeaf('tab');
+			await leaf.setViewState({ type: BOARD_VIEW, active: true, state: { board: this.boardId } });
+		}
+		await workspace.revealLeaf(leaf);
+		if (bid && leaf.view instanceof BoardView) leaf.view.show(bid);
+	}
+	sideOpen(): boolean {
+		return this.app.workspace.getLeavesOfType(SIDE_VIEW).some(l => l.view.containerEl.isShown());
+	}
+	async toggleSide(): Promise<void> {
+		const { workspace } = this.app;
+		if (this.sideOpen()) workspace.detachLeavesOfType(SIDE_VIEW);
+		else await workspace.ensureSideLeaf(SIDE_VIEW, 'right', { active: false, reveal: true });
+	}
+	hoverPreview(el: HTMLElement, linktext: string): void {
+		el.addEventListener('mouseover', event => {
+			this.app.workspace.trigger('hover-link', { event, source: this.manifest.id, hoverParent: el, targetEl: el, linktext, sourcePath: '' });
+		});
+	}
+	/** Something that leaves the popups behind, like opening a note. Not while text in one is not saved yet. */
+	leave(fn: () => void): void {
+		if ([...this.popups].some(p => p.unsaved)) {
+			toast('Save your changes first, then open it.');
+			return;
+		}
+		for (const p of [...this.popups].reverse()) p.finish();
+		fn();
+	}
+	async openNote(path: string, tab = false): Promise<void> {
+		const f = this.app.vault.getFileByPath(path);
+		if (!f) {
+			toast('That file is gone.');
+			return;
+		}
+		/* never on top of the board itself */
+		const onBoard = !!this.app.workspace.getActiveViewOfType(BoardView);
+		await this.app.workspace.getLeaf(tab || onBoard ? 'tab' : false).openFile(f);
+	}
+
+	/* ---------------- popups */
+	private on(fn: (b: Board) => Popup): void {
+		const b = this.board;
+		if (b) fn(b).open();
+		else toast('Make a board first.');
+	}
+	openCard(id: string): void {
+		const t = this.store.cards.get(id);
+		const b = t && this.store.boards.get(t.board);
+		if (!t || !b) {
+			toast('That card is gone.');
+			return;
+		}
+		/* already open further down, like A linked to B linked to A: go back to it */
+		const l = [...this.popups];
+		const at = l.findIndex(p => p instanceof CardEditor && p.id === id);
+		if (at >= 0) {
+			const above = l.slice(at + 1).reverse();
+			if (above.some(p => p.unsaved)) toast('Save this card first, then go back to that one.');
+			else above.forEach(p => p.finish());
+			return;
+		}
+		new CardEditor(this, b, id).open();
+	}
+	newCard(pre: Prefill = {}): void {
+		this.on(b => new CardEditor(this, b, null, pre));
+	}
+	quickAdd(start?: QuickAddStart): void {
+		this.on(b => new QuickAddPopup(this, b, start));
+	}
+	cardMenu(id: string): Menu {
+		return cardMenu(this, id);
+	}
+	columnMenu(id: string): Menu {
+		return columnMenu(this, id);
+	}
+	openPerson(bid: string, id: string | null): void {
+		const b = this.store.boards.get(bid);
+		if (b) new PersonPopup(this, b, id).open();
+	}
+	openTags(tag = ''): void {
+		this.on(b => new TagsPopup(this, b.id, tag));
+	}
+	openFocus(id: string): void {
+		new FocusPopup(this, id).open();
+	}
+	openInbox(): void {
+		this.on(b => new InboxPopup(this, 'Inbox', b.id));
+	}
+	openPark(quick = false): void {
+		this.on(b => (quick ? new ParkQuick(this, b) : new ParkPopup(this, 'Parking lot', b.id)));
+	}
+	openPeople(): void {
+		this.on(b => new PeoplePopup(this, 'People', b.id));
+	}
+	openAll(): void {
+		this.on(b => new AllPopup(this, 'All cards', b.id));
+	}
+	openArchive(): void {
+		this.on(b => new ArchivePopup(this, 'Archive', b.id));
+	}
+	openWins(): void {
+		this.on(b => new WinsPopup(this, 'Wins', b.id));
+	}
+	openReport(): void {
+		this.on(b => new ReportPopup(this, b));
+	}
+	openDaily(): void {
+		this.on(b => new DailyPopup(this, b));
+	}
+	openReview(): void {
+		this.on(b => new ReviewPopup(this, b.id));
+	}
+	openBoardSettings(): void {
+		this.on(b => new BoardSettings(this, b));
+	}
+	openTrash(): void {
+		new TrashPopup(this, 'Deleted boards').open();
+	}
+	newBoard(): void {
+		new NewBoardPopup(this).open();
+	}
+	openKeys(): void {
+		new KeysPopup(this).open();
+	}
+	openGuide(): void {
+		new GuidePopup(this).open();
+	}
+	async makeWelcome(): Promise<void> {
+		try {
+			await this.openBoard(await makeWelcome(this.store));
+		} catch (e) {
+			toast(`Not made: ${say(e)}`);
+		}
+	}
+}
+

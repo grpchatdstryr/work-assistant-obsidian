@@ -1,0 +1,223 @@
+/* The small pieces every screen is made of: icons, buttons, toasts with undo, and one popup that all popups use. */
+import { Modal, Notice, Platform, setIcon, setTooltip } from 'obsidian';
+import type WorkAssistantPlugin from '../main';
+
+export function icon(parent: HTMLElement, name: string, cls = ''): HTMLElement {
+	const s = parent.createSpan({ cls: `wa-ic ${cls}`.trim(), attr: { 'aria-hidden': 'true' } });
+	setIcon(s, name);
+	return s;
+}
+export interface ButtonOptions {
+	text?: string;
+	icon?: string;
+	/** Read out loud and shown as a tooltip. Needed when there is no text. */
+	label?: string;
+	cls?: string;
+	kind?: 'main' | 'danger' | 'icon' | 'link' | 'plain';
+	disabled?: boolean;
+	onClick?: (e: MouseEvent) => void;
+}
+export function button(parent: HTMLElement, o: ButtonOptions): HTMLButtonElement {
+	const kind = { main: 'mod-cta', danger: 'mod-warning', icon: 'clickable-icon', link: 'wa-link', plain: '' }[o.kind ?? 'plain'];
+	const b = parent.createEl('button', { cls: `${kind} ${o.cls ?? ''}`.trim(), attr: { type: 'button' } });
+	if (o.icon) icon(b, o.icon);
+	if (o.text) b.createSpan({ text: o.text });
+	if (o.label) {
+		b.setAttribute('aria-label', o.label);
+		setTooltip(b, o.label);
+	}
+	if (o.disabled) b.disabled = true;
+	if (o.onClick) b.addEventListener('click', o.onClick);
+	return b;
+}
+export const pill = (parent: HTMLElement, text: string, cls = '', tip = ''): HTMLElement => {
+	const p = parent.createSpan({ cls: `wa-pill ${cls}`.trim(), text });
+	if (tip) setTooltip(p, tip);
+	return p;
+};
+/** A row of choices where one is on. */
+export function segment<T extends string | number>(parent: HTMLElement, label: string, opts: [T, string][], on: T, pick: (v: T) => void): HTMLElement {
+	const g = parent.createDiv({ cls: 'wa-seg', attr: { role: 'group', 'aria-label': label } });
+	for (const [v, l] of opts) {
+		const b = g.createEl('button', { text: l, attr: { type: 'button', 'aria-pressed': String(v === on) } });
+		b.addEventListener('click', () => pick(v));
+	}
+	return g;
+}
+export function toast(text: string, undo?: () => unknown): void {
+	if (!undo) {
+		new Notice(text, 3000);
+		return;
+	}
+	const f = createFragment(x => x.createSpan({ text, cls: 'wa-toast' }));
+	const n = new Notice(f, 7000);
+	const b = n.messageEl.createEl('button', { text: 'Undo', cls: 'wa-undo', attr: { type: 'button' } });
+	b.addEventListener('click', e => {
+		e.stopPropagation();
+		n.hide();
+		Promise.resolve(undo()).catch(err => new Notice(`Could not undo: ${err instanceof Error ? err.message : String(err)}`));
+	});
+}
+export const say = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+export async function copy(text: string, done: string): Promise<void> {
+	try {
+		await navigator.clipboard.writeText(text);
+		toast(done);
+	} catch {
+		toast('Copying was blocked. Select the text and copy it by hand.');
+	}
+}
+export const inBox = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+export const MOD = Platform.isMacOS || Platform.isIosApp ? '⌘' : 'Ctrl';
+export const tap = (): void => {
+	if (Platform.isAndroidApp) navigator.vibrate?.(10);
+};
+
+/** One look and one behavior for every popup: title on top, buttons along the bottom with the main one last,
+    Ctrl/Cmd + Enter presses it, and closing asks first when something isn't saved. */
+export abstract class Popup extends Modal {
+	/** True while something typed here isn't saved. */
+	protected dirty: () => boolean = () => false;
+	/** Something small is open inside the popup (a pick list). Esc closes that first. */
+	protected inner: (() => boolean) | null = null;
+	private sure = false;
+	private ask: HTMLElement | null = null;
+	protected foot: HTMLElement | null = null;
+	protected mainButton: HTMLButtonElement | null = null;
+
+	constructor(
+		protected plugin: WorkAssistantPlugin,
+		title: string,
+		size: 'small' | 'normal' | 'wide' = 'normal',
+	) {
+		super(plugin.app);
+		this.modalEl.addClass('wa', 'wa-popup', `wa-${size}`);
+		this.titleEl.setText(title);
+		this.contentEl.addClass('wa-popup-body');
+		this.scope.register(['Mod'], 'Enter', e => {
+			if (e.isComposing || !this.mainButton || this.mainButton.disabled) return;
+			this.mainButton.click();
+			return false;
+		});
+	}
+	override onOpen(): void {
+		this.plugin.popups.add(this);
+	}
+	override onClose(): void {
+		this.plugin.popups.delete(this);
+		this.contentEl.empty();
+	}
+	/** Esc, the X and a click outside all come through here. */
+	override close(): void {
+		if (this.inner?.()) return;
+		if (this.ask) {
+			this.keep();
+			return;
+		}
+		if (!this.sure && this.dirty()) {
+			this.askDiscard();
+			return;
+		}
+		super.close();
+	}
+	/** Is something typed here not saved yet? */
+	get unsaved(): boolean {
+		return !this.sure && this.dirty();
+	}
+	/** Close without asking. */
+	finish(): void {
+		this.sure = true;
+		this.inner = null;
+		this.ask = null;
+		super.close();
+	}
+	protected clear(): void {
+		this.contentEl.empty();
+		this.foot?.remove();
+		this.foot = null;
+		this.mainButton = null;
+	}
+	/** The bottom row: extra things left, cancel and then the main button right. */
+	protected bar(): { left: HTMLElement; right: HTMLElement } {
+		this.foot?.remove();
+		this.foot = this.modalEl.createDiv({ cls: 'wa-foot' });
+		return { left: this.foot.createDiv({ cls: 'wa-foot-left' }), right: this.foot.createDiv({ cls: 'wa-foot-right' }) };
+	}
+	protected main(parent: HTMLElement, text: string, onClick: () => unknown): HTMLButtonElement {
+		const b = button(parent, { text, kind: 'main', onClick: () => void onClick() });
+		setTooltip(b, `${text} (${MOD} + Enter)`);
+		this.mainButton = b;
+		return b;
+	}
+	protected cancel(parent: HTMLElement, text = 'Cancel'): HTMLButtonElement {
+		return button(parent, { text, onClick: () => this.close() });
+	}
+	private askDiscard(): void {
+		const f = this.foot ?? this.bar().left.parentElement;
+		if (!f) return;
+		f.addClass('is-asking');
+		const w = f.createDiv({ cls: 'wa-ask', attr: { role: 'alertdialog', 'aria-label': 'Discard changes?' } });
+		w.createEl('b', { text: 'Discard changes?' });
+		const keep = button(w, { text: 'Keep editing', onClick: () => this.keep() });
+		button(w, { text: 'Discard', kind: 'danger', onClick: () => this.finish() });
+		this.ask = w;
+		keep.focus();
+	}
+	private keep(): void {
+		this.ask?.remove();
+		this.ask = null;
+		this.foot?.removeClass('is-asking');
+	}
+	/** A label with a small hint, and the box under it. */
+	protected field(parent: HTMLElement, label: string, hint = '', cls = ''): HTMLElement {
+		const w = parent.createDiv({ cls: `wa-field ${cls}`.trim() });
+		const l = w.createEl('label', { cls: 'wa-label', text: label });
+		if (hint) l.createEl('small', { text: hint });
+		const id = `wa-f${++ids}`;
+		l.htmlFor = id;
+		w.dataset.for = id;
+		return w;
+	}
+	protected input(parent: HTMLElement, o: { value?: string; placeholder?: string; max?: number; type?: string }): HTMLInputElement {
+		const i = parent.createEl('input', { type: o.type ?? 'text', value: o.value ?? '', placeholder: o.placeholder ?? '', attr: { autocomplete: 'off', spellcheck: 'true' } });
+		if (o.max) i.maxLength = o.max;
+		if (parent.dataset.for) i.id = parent.dataset.for;
+		return i;
+	}
+	protected area(parent: HTMLElement, o: { value?: string; placeholder?: string; rows?: number }): HTMLTextAreaElement {
+		const t = parent.createEl('textarea', { text: o.value ?? '', placeholder: o.placeholder ?? '', attr: { rows: String(o.rows ?? 3), spellcheck: 'true' } });
+		t.value = o.value ?? '';
+		if (parent.dataset.for) t.id = parent.dataset.for;
+		t.addEventListener('input', () => grow(t));
+		return t;
+	}
+	/** Puts the cursor in a box, on a computer. Phones wait for a tap, so the keyboard doesn't jump up. */
+	protected focus(el: HTMLElement): void {
+		if (!Platform.isMobile) window.setTimeout(() => el.focus(), 0);
+	}
+}
+let ids = 0;
+/** Text boxes grow with their text, up to about 60% of the window. */
+export function grow(t: HTMLTextAreaElement): void {
+	if (!t.isConnected) return;
+	t.setCssProps({ '--wa-h': 'auto' });
+	t.setCssProps({ '--wa-h': `${Math.min(t.scrollHeight + 2, Math.max(160, t.win.innerHeight * 0.6))}px` });
+}
+
+/** Asks one question before something bigger happens. */
+export class Confirm extends Popup {
+	constructor(plugin: WorkAssistantPlugin, title: string, text: string, go: string, onYes: () => unknown) {
+		super(plugin, title, 'small');
+		this.contentEl.createEl('p', { text });
+		const { right } = this.bar();
+		this.focus(this.cancel(right));
+		button(right, {
+			text: go,
+			kind: 'danger',
+			onClick: () => {
+				this.finish();
+				void onYes();
+			},
+		});
+	}
+}
