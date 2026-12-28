@@ -193,6 +193,9 @@ export class Store {
 			board.inbox.sort((x, y) => y.at - x.at);
 			const mine: Card[] = [];
 			const parsed = await Promise.all(list.map(async f => ({ f, c: await load(f, parseCard) })));
+			/* a copy of a card has the same id in it. the one named after its id is the real one, then the oldest */
+			const real = (x: (typeof parsed)[number]) => (x.c && x.f.basename.endsWith(`--${x.c.id}`) ? 0 : 1);
+			parsed.sort((x, y) => real(x) - real(y) || x.f.stat.ctime - y.f.stat.ctime);
 			for (const { f, c } of parsed) {
 				if (!c) continue;
 				if (c.warn) warnings.push(`${f.path}: ${c.warn}`);
