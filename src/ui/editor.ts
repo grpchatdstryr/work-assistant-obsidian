@@ -8,7 +8,7 @@ import { emptyCard } from '../core/format';
 import { cardAsText, createdDay, findPerson, hasDone, isArchived, isLow, isMed, isTmr, tmrDay, toggleBox, took, trailOf } from '../core/cards';
 import { fmtD, fmtFull, pd } from '../core/dates';
 import { LINK_KEYS, peopleIn, withNamed } from '../core/links';
-import { Popup, button, copy, grow, icon, say, toast } from './kit';
+import { Popup, button, copy, copyId, grow, icon, say, toast } from './kit';
 import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, parts, plain, renderLine, renderMarkdown } from './text';
 import { ChipField, suggestTags, tagPill } from './tags';
 
@@ -112,7 +112,7 @@ export class CardEditor extends Popup {
 		const el = this.contentEl;
 		const t = this.card;
 		if (t) {
-			const idb = button(this.titleEl, { text: t.id, icon: 'copy', kind: 'plain', cls: 'wa-id', label: "Copy this card's id, to point an AI at it", onClick: () => void copy(t.id, `Card id copied: ${t.id}`) });
+			const idb = button(this.titleEl, { text: t.id, icon: 'copy', kind: 'plain', cls: 'wa-id', label: "Copy this card's id, to point an AI at it", onClick: () => void copyId(t.id) });
 			idb.tabIndex = -1;
 		}
 		const tw = this.field(el, 'Title', '', 'wa-title');

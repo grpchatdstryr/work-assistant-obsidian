@@ -7,7 +7,7 @@ import { COLS, colName, hasFilters, noFilters } from '../core/types';
 import { matches } from '../core/cards';
 import { isoD, newId, today0 } from '../core/dates';
 import { reviewDue } from '../core/reports';
-import { button, icon, inBox } from './kit';
+import { button, copyId, icon, inBox } from './kit';
 import { cardKey, drawCard, drawToday, syncList } from './cardview';
 import { drawTimeline } from './timeline';
 import { SearchBox } from './search';
@@ -159,6 +159,7 @@ export class BoardView extends ItemView {
 		on([], 'd', act(id => void p.act.move(id, 'done')));
 		on([], 'a', act(id => void p.act.archive(id)));
 		on(['Shift'], 'd', act(id => void p.act.remove(id)));
+		on([], 'c', act(id => void copyId(id)));
 	}
 	/** The card a key acts on: the one under the mouse, or the one you tabbed to. */
 	under(): string {

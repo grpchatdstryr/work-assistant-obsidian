@@ -67,6 +67,8 @@ export async function copy(text: string, done: string): Promise<void> {
 		toast('Copying was blocked. Select the text and copy it by hand.');
 	}
 }
+/** A card's bare id. Pasted in another card it becomes a link to this one. */
+export const copyId = (id: string): Promise<void> => copy(id, `Card id copied: ${id}`);
 export const inBox = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
 export const MOD = Platform.isMacOS || Platform.isIosApp ? '⌘' : 'Ctrl';
 export const tap = (): void => {

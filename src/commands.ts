@@ -9,7 +9,7 @@ import { COLS, colName } from './core/types';
 import { parseDate } from './core/quickadd';
 import { WD, addD, fmtDate, today0 } from './core/dates';
 import { byUrgency, cardAsText, isLater } from './core/cards';
-import { copy, icon, toast } from './ui/kit';
+import { copy, copyId, icon, toast } from './ui/kit';
 import { cardLink, plain } from './ui/text';
 import { editNext } from './ui/cardview';
 import { ZOOM } from './ui/timeline';
@@ -186,6 +186,7 @@ export function addCommands(plugin: WorkAssistantPlugin): void {
 		else plugin.openCard(t.id);
 	}, open);
 	card('focus', 'Focus on a card', 'target', t => plugin.openFocus(t.id), open);
+	card('copy-card-id', "Copy a card's id", 'hash', t => copyId(t.id));
 	card('copy-card-link', 'Copy a link to a card', 'link', t => copy(cardLink(plugin, t), 'Link copied. Paste it in any note.'));
 	card('copy-card-text', 'Copy a card as text', 'copy', t => {
 		const b = plugin.store.boards.get(t.board);
