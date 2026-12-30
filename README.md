@@ -21,12 +21,15 @@ It is the [Work Assistant](https://github.com/grpchatdstryr/work-assistant) boar
 
 ![A card](docs/card.png)
 
-## Install by hand
+## Install
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the latest release into a folder named `work-assistant`.
-2. In Obsidian: Settings, Community plugins, turn them on, then click the folder icon next to "Installed plugins". Drop the `work-assistant` folder in there.
-3. Click the reload icon next to it and switch on **Work Assistant**.
-4. Click the board icon in the bar on the left.
+1. In Obsidian: Settings, Community plugins, Browse. Install **BRAT** and switch it on. It installs plugins straight from GitHub.
+2. Press `Ctrl P` (`⌘ P` on a Mac), run **BRAT: Plugins: Add a beta plugin for testing**, and paste `grpchatdstryr/work-assistant-obsidian`. Pick **Latest version**, then **Add plugin**.
+3. Click the board icon in the bar on the left.
+
+BRAT looks for a new version each time Obsidian starts, and installs it. Your boards and settings stay.
+
+**By hand:** download `work-assistant.zip` from the [latest release](https://github.com/grpchatdstryr/work-assistant-obsidian/releases/latest), unzip it into `.obsidian/plugins` in your vault, then switch on **Work Assistant** in Settings, Community plugins.
 
 It needs Obsidian 1.8.7 or newer, and works on computers, phones and tablets.
 
@@ -107,7 +110,7 @@ node scripts/sample.mjs ../try-vault      a small vault to try it in
 
 **Staying in step with Work Assistant.** Put a copy of it next to this folder and run `WA=../work-assistant npm test`. The test runs Work Assistant's own code next to this one. It checks that both read the same words the same way in quick add, and that each can read and save the other's files with nothing lost. When Work Assistant changes its files or its quick add, that test fails and says where.
 
-**A release:** change the version in `manifest.json`, `package.json` and `versions.json` (`npm version patch` does it), then push a tag with that same number. GitHub builds it and makes the release.
+**A release:** change the version in `manifest.json`, `package.json` and `versions.json` (`npm version patch` does it), then push a tag with that same number. GitHub tests it, builds it and makes the release, and BRAT hands it to everyone.
 
 ## License
 

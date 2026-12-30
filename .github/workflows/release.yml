@@ -21,29 +21,33 @@ jobs:
                   node-version: 24
                   cache: 'npm'
 
-            - name: Build plugin
+            # Obsidian and BRAT look for a release with the same number as the manifest
+            - name: Check the version
+              run: test "$GITHUB_REF_NAME" = "$(jq -r .version manifest.json)"
+
+            - name: Build and test
               run: |
                   npm ci
                   npm run build
+                  npm run lint
+                  npm test
 
-            - name: Check for optional styles
-              id: styles
+            # one download for people who install by hand
+            - name: Pack
               run: |
-                  [ -f styles.css ] && echo "exists=true" >> "$GITHUB_OUTPUT" || echo "exists=false" >> "$GITHUB_OUTPUT"
+                  mkdir work-assistant
+                  cp main.js manifest.json styles.css work-assistant/
+                  zip -r work-assistant.zip work-assistant
 
             - name: Attest build provenance
               uses: actions/attest@v4
               with:
                   subject-path: |
                       main.js
-                      ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
+                      manifest.json
+                      styles.css
 
             - name: Create release
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-              run: |
-                  tag="${GITHUB_REF#refs/tags/}"
-
-                  gh release create "$tag" \
-                    --title="$tag" \
-                    main.js manifest.json ${{ steps.styles.outputs.exists == 'true' && 'styles.css' || '' }}
+              run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes main.js manifest.json styles.css work-assistant.zip
