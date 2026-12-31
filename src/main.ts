@@ -1,4 +1,4 @@
-import { Plugin, TFile, debounce, parseYaml } from 'obsidian';
+import { Plugin, TFile, addIcon, debounce, parseYaml, removeIcon } from 'obsidian';
 import type { Menu } from 'obsidian';
 import type { Board, Card } from './core/types';
 import { yaml } from './core/format';
@@ -13,7 +13,7 @@ import { writeToday } from './dailynote';
 import { makeWelcome } from './welcome';
 import { DragControl } from './ui/drag';
 import type { Popup } from './ui/kit';
-import { say, toast } from './ui/kit';
+import { BIBLE_ICON, BIBLE_SVG, say, toast } from './ui/kit';
 import { BOARD_VIEW, BoardView } from './ui/board';
 import { SIDE_VIEW, SideView } from './ui/side';
 import type { Prefill } from './ui/editor';
@@ -68,6 +68,8 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.registerHoverLinkSource(this.manifest.id, { display: this.manifest.name, defaultMod: true });
 		this.addRibbonIcon('square-kanban', 'Open Work Assistant', () => void this.openBoard());
 		this.addSettingTab(new SettingsTab(this.app, this));
+		addIcon(BIBLE_ICON, BIBLE_SVG);
+		this.register(() => removeIcon(BIBLE_ICON));
 		addCommands(this);
 		this.timeTypes();
 		this.registerEvent(

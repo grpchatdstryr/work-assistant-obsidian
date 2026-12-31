@@ -4,7 +4,7 @@ import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
 import { PRW, isLater, isMed, isOverdue, prio } from '../core/cards';
 import { MON, WD, addD, ddiff, fmtD, fmtDate, pd, today0 } from '../core/dates';
-import { segment } from './kit';
+import { hint, segment } from './kit';
 
 export const ZOOM: [number, string, string][] = [
 	[7, '1 week', '1w'],
@@ -77,7 +77,7 @@ export function drawTimeline(plugin: WorkAssistantPlugin, el: HTMLElement, b: Bo
 		const dot = area.createEl('button', { cls, attr: { type: 'button', 'data-id': t.id } });
 		const tip = `${t.title}, due ${fmtD(t.due)}${od ? ', overdue' : ''}${t.status === 'done' ? ', done' : ''}${today.has(t.id) ? ', on today' : ''}`;
 		dot.setAttribute('aria-label', tip);
-		setTooltip(dot, tip);
+		hint(dot, tip);
 		dot.addEventListener('click', () => !plugin.drag.quiet && plugin.openCard(t.id));
 		dot.addEventListener('contextmenu', e => {
 			e.preventDefault();

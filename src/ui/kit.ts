@@ -1,5 +1,6 @@
 /* The small pieces every screen is made of: icons, buttons, toasts with undo, and one popup that all popups use. */
 import { Modal, Notice, Platform, setIcon, setTooltip } from 'obsidian';
+import type { TooltipOptions } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 
 export function icon(parent: HTMLElement, name: string, cls = ''): HTMLElement {
@@ -69,6 +70,12 @@ export async function copy(text: string, done: string): Promise<void> {
 }
 /** A card's bare id. Pasted in another card it becomes a link to this one. */
 export const copyId = (id: string): Promise<void> => copy(id, `Card id copied: ${id}`);
+/** Lucide's book with a small cross on it. Obsidian has no icon like that, so the plugin brings it. */
+export const BIBLE_ICON = 'wa-bible';
+export const BIBLE_SVG =
+	'<g transform="scale(4.1667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M12 5.5v8"/><path d="M9.5 8h5"/></g>';
+/** A tooltip with words that come from a card. They can be a very long link, so it is cut, and it wraps inside its box. */
+export const hint = (el: HTMLElement, text: string, o: TooltipOptions = {}): void => setTooltip(el, text.length > 240 ? `${text.slice(0, 239)}…` : text, { ...o, classes: ['wa-tip'] });
 export const inBox = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
 export const MOD = Platform.isMacOS || Platform.isIosApp ? '⌘' : 'Ctrl';
 export const tap = (): void => {

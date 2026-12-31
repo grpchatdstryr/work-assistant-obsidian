@@ -75,7 +75,7 @@ export function webLink(raw: string): WebLink | null {
 	}
 	if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
 	const b = bible(u);
-	if (b) return { kind: 'bible', badge: 'B', name: b, href: u.href };
+	if (b) return { kind: 'bible', badge: '', name: b, href: u.href };
 	const o = office(u);
 	if (o) return { kind: o[0], badge: APPS[o[0]]?.[0] ?? 'S', name: o[1].slice(0, 60), href: u.href };
 	return { kind: '', badge: '', name: u.hostname.replace(/^www\./, ''), href: u.href };

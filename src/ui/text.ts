@@ -1,6 +1,6 @@
 /* Showing a card's text: short lines with links on a card, full markdown in the editor, and the pick list you get
    when you type [[ or @. */
-import { Component, MarkdownRenderer, setTooltip } from 'obsidian';
+import { Component, MarkdownRenderer } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card, Person } from '../core/types';
 import { colName } from '../core/types';
@@ -8,7 +8,7 @@ import type { Part } from '../core/links';
 import { LINK_KEYS, linkName, linkParts, partName } from '../core/links';
 import { URL_RE, trimUrl, webLink } from '../core/weblinks';
 import { boxes, isArchived } from '../core/cards';
-import { icon } from './kit';
+import { BIBLE_ICON, hint, icon } from './kit';
 
 export const parts = (plugin: WorkAssistantPlugin, s: string, b: Board): Part[] =>
 	linkParts(
@@ -34,7 +34,7 @@ function chip(parent: HTMLElement, cls: string, ic: string, text: string, tip: s
 	const a = parent.createEl('a', { cls: `wa-chip ${cls}`, attr: { role: 'link', tabindex: '0' } });
 	if (ic) icon(a, ic);
 	a.createSpan({ text });
-	setTooltip(a, tip);
+	hint(a, tip);
 	a.addEventListener('click', e => {
 		e.preventDefault();
 		e.stopPropagation();
@@ -70,9 +70,9 @@ function webChip(parent: HTMLElement, raw: string): boolean {
 	if (!w) return false;
 	const a = parent.createEl('a', { cls: `wa-chip is-web${w.kind ? ` wa-app-${w.kind}` : ''}`, href: w.href, attr: { rel: 'noopener noreferrer', target: '_blank' } });
 	if (w.badge) a.createSpan({ cls: 'wa-badge', text: w.badge });
-	else icon(a, w.kind === 'obsidian' ? 'gem' : 'link');
+	else icon(a, w.kind === 'bible' ? BIBLE_ICON : w.kind === 'obsidian' ? 'gem' : 'link');
 	a.createSpan({ text: w.name });
-	setTooltip(a, w.href);
+	hint(a, w.href);
 	a.addEventListener('click', stop);
 	a.addEventListener('pointerdown', stop);
 	return true;

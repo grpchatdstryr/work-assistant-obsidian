@@ -7,7 +7,7 @@ import { AI_ROLES, createdDay, dueText, hasDone, holder, isLater, isLow, isMed, 
 import { ago, fmtD, fmtDate, pd } from '../core/dates';
 import { URL_RE } from '../core/weblinks';
 import { peopleIn, withNamed } from '../core/links';
-import { button, icon, inBox, pill, toast } from './kit';
+import { button, hint, icon, inBox, pill, toast } from './kit';
 import { LinkPicker, linkChips, parts, plain, preview, renderLine } from './text';
 import { tagPill } from './tags';
 import { ENERGY } from './editor';
@@ -38,7 +38,7 @@ function energyPill(el: HTMLElement, t: Card): void {
 
 export function drawCard(plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean): HTMLElement {
 	const el = createEl('li', { cls: `wa-card ${tone(t)}`, attr: { tabindex: '0', 'data-id': t.id, 'aria-label': `${t.title}, ${colName(t.status)}` } });
-	setTooltip(el, facts(t), { delay: 900 });
+	hint(el, facts(t), { delay: 900 });
 	const top = el.createDiv({ cls: 'wa-pills' });
 	if (t.high) pill(top, 'High', 'is-high');
 	else if (isMed(t)) pill(top, 'Medium', 'is-med');

@@ -2,6 +2,18 @@
 
 A calm kanban board for your work, right in your vault. Every card is a normal Markdown note, and the board wears your theme.
 
+## Install
+
+1. In Obsidian: Settings, Community plugins, Browse. Install **BRAT** and switch it on. It installs plugins straight from GitHub.
+2. Press `Ctrl P` (`⌘ P` on a Mac), run **BRAT: Plugins: Add a beta plugin for testing**, and paste `grpchatdstryr/work-assistant-obsidian`. Pick **Latest version**, then **Add plugin**.
+3. Click the board icon in the bar on the left.
+
+BRAT looks for a new version each time Obsidian starts, and installs it. Your boards and settings stay.
+
+**By hand:** download `work-assistant.zip` from the [latest release](https://github.com/grpchatdstryr/work-assistant-obsidian/releases/latest), unzip it into `.obsidian/plugins` in your vault, then switch on **Work Assistant** in Settings, Community plugins.
+
+It needs Obsidian 1.8.7 or newer, and works on computers, phones and tablets.
+
 ![The board](docs/board.png)
 
 It is the [Work Assistant](https://github.com/grpchatdstryr/work-assistant) board, rebuilt as an Obsidian plugin. Both use the same files, so a Work Assistant folder opens here as it is, and the other way around.
@@ -20,18 +32,6 @@ It is the [Work Assistant](https://github.com/grpchatdstryr/work-assistant) boar
 - **AI helpers, if you want them:** cards keep a handoff and a trail of why things changed. The plugin itself never talks to an AI.
 
 ![A card](docs/card.png)
-
-## Install
-
-1. In Obsidian: Settings, Community plugins, Browse. Install **BRAT** and switch it on. It installs plugins straight from GitHub.
-2. Press `Ctrl P` (`⌘ P` on a Mac), run **BRAT: Plugins: Add a beta plugin for testing**, and paste `grpchatdstryr/work-assistant-obsidian`. Pick **Latest version**, then **Add plugin**.
-3. Click the board icon in the bar on the left.
-
-BRAT looks for a new version each time Obsidian starts, and installs it. Your boards and settings stay.
-
-**By hand:** download `work-assistant.zip` from the [latest release](https://github.com/grpchatdstryr/work-assistant-obsidian/releases/latest), unzip it into `.obsidian/plugins` in your vault, then switch on **Work Assistant** in Settings, Community plugins.
-
-It needs Obsidian 1.8.7 or newer, and works on computers, phones and tablets.
 
 ## Your files
 
@@ -97,20 +97,36 @@ Off until you switch it on in the settings. It keeps today's cards as links in a
 
 No account, no tracking, no network. The plugin reads and writes files in your vault and nothing else.
 
-## Working on it
+## What is in this repo
+
+You only need this part to change the plugin. To use it, install it as shown on top: no npm, no code.
+
+| File or folder | What it is for |
+| --- | --- |
+| `src/` | The plugin's code, in TypeScript. |
+| `styles.css` | How it looks. All colors come from your theme. |
+| `manifest.json` | The name and version Obsidian reads. |
+| `versions.json` | Which Obsidian version each plugin version needs. |
+| `tests/` | Checks that your files are read and saved right. |
+| `docs/` | The pictures on this page. |
+| `package.json`, `package-lock.json` | The tools that build and check the plugin, for npm. |
+| `tsconfig.json`, `esbuild.config.mjs`, `eslint.config.mjs` | One settings file per tool: TypeScript, the builder, the code checker. |
+| `version-bump.mjs`, `.npmrc` | Change the version number everywhere at once. |
+| `.github/` | GitHub runs the checks on every push, and builds a release for every version tag. |
+
+**Why npm?** Obsidian can't run TypeScript. npm fetches the tools that turn `src/` into the one file Obsidian loads, `main.js`. That happens when the plugin is built, never on the computer of someone who uses it. Nothing from npm ends up in the plugin.
 
 ```
-npm install
+npm install      get the tools, once
 npm run dev      build while you edit
-npm test         the file format, saving, quick add, reports
-npm run lint
-npm run build
-node scripts/sample.mjs ../try-vault      a small vault to try it in
+npm run build    build main.js
+npm test         check reading, saving, quick add and reports
+npm run lint     check the code against Obsidian's rules
 ```
 
-**Staying in step with Work Assistant.** Put a copy of it next to this folder and run `WA=../work-assistant npm test`. The test runs Work Assistant's own code next to this one. It checks that both read the same words the same way in quick add, and that each can read and save the other's files with nothing lost. When Work Assistant changes its files or its quick add, that test fails and says where.
+**Staying in step with Work Assistant.** Put a copy of it next to this folder and run `WA=../work-assistant npm test`. The test runs both side by side, and fails when one of them reads a word or saves a file differently.
 
-**A release:** change the version in `manifest.json`, `package.json` and `versions.json` (`npm version patch` does it), then push a tag with that same number. GitHub tests it, builds it and makes the release, and BRAT hands it to everyone.
+**A release:** `npm version patch` changes the version everywhere. Push the tag it makes, and GitHub tests it, builds it and makes the release.
 
 ## License
 

@@ -337,9 +337,13 @@
 	line-height: 1.5;
 	text-align: center;
 }
-.wa .wa-app-word .wa-badge { background: var(--color-blue); }
-.wa .wa-app-excel .wa-badge { background: var(--color-green); }
-.wa .wa-app-powerpoint .wa-badge { background: var(--color-orange); }
+.wa .wa-app-w .wa-badge { background: var(--color-blue); }
+.wa .wa-app-x .wa-badge { background: var(--color-green); }
+.wa .wa-app-p .wa-badge { background: var(--color-orange); }
+/* Obsidian draws tooltips outside the board, so there is no .wa around them */
+.tooltip.wa-tip {
+	overflow-wrap: anywhere;
+}
 .wa .wa-gone {
 	color: var(--text-faint);
 	text-decoration: line-through;
