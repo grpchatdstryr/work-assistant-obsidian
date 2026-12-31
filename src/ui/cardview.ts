@@ -106,7 +106,11 @@ function wire(plugin: WorkAssistantPlugin, el: HTMLElement, id: string, bid: str
 		e.preventDefault();
 		if (!plugin.drag.active) plugin.cardMenu(id).showAtMouseEvent(e);
 	});
-	el.addEventListener('pointerenter', e => e.pointerType === 'mouse' && (plugin.hovered = id));
+	el.addEventListener('pointerenter', e => {
+		if (e.pointerType !== 'mouse') return;
+		plugin.hovered = id;
+		plugin.hoveredAt = Date.now();
+	});
 	el.addEventListener('pointerleave', () => plugin.hovered === id && (plugin.hovered = ''));
 	el.addEventListener('keydown', e => {
 		if (e.target !== el) return;

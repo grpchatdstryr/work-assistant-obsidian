@@ -78,7 +78,7 @@ The plugin changes only the lines it has to. Properties and text it doesn't know
 
 ## Keys
 
-On the board: `N` new card, `B` inbox, `P` park an idea, `/` search, `T` timeline, `?` all keys. On a card you point at: `D` done, `A` archive, `Shift` `D` delete, all with undo, and `C` copies its id. Paste that id in another card and it becomes a link.
+On the board: `N` new card, `B` inbox, `P` park an idea, `/` search, `T` timeline, `?` all keys. On a card you point at: `D` done, `A` archive, `Shift` `D` delete, all with undo. `E` edits it. `C` copies its id: paste that in another card and it becomes a link.
 
 Every action is also a command, so you can give it your own key in Settings, Hotkeys. No keys are set for you. A set that works well:
 

@@ -7,7 +7,7 @@ import type { Board, BoardData, Card, CardData, InboxNote, Person, Status } from
 import { COLS, colName } from './core/types';
 import type { FileChange } from './core/format';
 import {
-	BOARD_ORDER, CARD_ORDER, INBOX_ORDER, PERSON_ORDER, boardChange, cardChange, changeFile, emptyCard, goodId, newFile, parseBoard, parseCard, parseInbox, parsePerson, slug, localTimes,
+	BOARD_ORDER, CARD_ORDER, INBOX_ORDER, PERSON_ORDER, boardChange, cardChange, changeFile, emptyCard, fileOk, goodId, newFile, parseBoard, parseCard, parseInbox, parsePerson, safeId, slug, localTimes, whole,
 } from './core/format';
 import { hasDone, isArchived, rankAt } from './core/cards';
 import { isoD, newId, nowStamp, today0 } from './core/dates';
@@ -48,6 +48,8 @@ export class Store {
 	private queue = new Map<string, Promise<unknown>>();
 	private files = new Map<string, TFile>();
 	private byPath = new Map<string, string>();
+	/** Every board as it was last read well, by folder. */
+	private lastGood = new Map<string, ReturnType<typeof parseBoard>>();
 	private scanning = false;
 	private again = false;
 	private timer = 0;
@@ -117,6 +119,10 @@ export class Store {
 		this.cache.set(f.path, { stamp, text });
 		return text;
 	}
+	/** The id in a file that can't be read as a whole. */
+	private idIn(f: TFile): string {
+		return /^id:[ \t]*["']?([A-Za-z0-9_-]{1,80})["']?[ \t]*\r?$/m.exec(this.cache.get(f.path)?.text ?? '')?.[1] ?? '';
+	}
 	private md(folder: string): TFile[] {
 		const f = this.app.vault.getFolderByPath(folder);
 		return f ? f.children.filter((x): x is TFile => x instanceof TFile && x.extension === 'md').sort((a, b) => (a.path < b.path ? -1 : 1)) : [];
@@ -157,11 +163,11 @@ export class Store {
 			files.set(key, f);
 			byPath.set(f.path, key);
 		};
-		const load = async <T>(f: TFile, parse: (raw: string, name: string) => T): Promise<T | null> => {
+		const load = async <T>(f: TFile, parse: (raw: string, name: string) => T, then = 'so it was skipped'): Promise<T | null> => {
 			try {
 				return parse(await this.read(f), f.basename);
 			} catch (e) {
-				warnings.push(`${f.path}: ${msg(e)}, so it was skipped`);
+				warnings.push(`${f.path}: ${msg(e)}, ${then}`);
 				return null;
 			}
 		};
@@ -169,8 +175,10 @@ export class Store {
 		for (const dir of (top?.children ?? []).filter((x): x is TFolder => x instanceof TFolder)) {
 			const bf = this.app.vault.getFileByPath(`${dir.path}/board.md`);
 			if (!bf) continue;
-			const b = await load(bf, raw => parseBoard(zoned(raw), dir.name));
-			if (!b) continue;
+			/* a board.md that is broken or locked for a moment is still the same board. its cards never disappear with it */
+			const read = await load(bf, raw => parseBoard(zoned(raw), dir.name), 'so the board shows without its latest settings');
+			if (read) this.lastGood.set(dir.path, read);
+			const b = read ?? this.lastGood.get(dir.path) ?? { id: this.idIn(bf) || safeId(dir.name), warn: '', board: { ...FRESH, name: dir.name } };
 			let bid = b.id;
 			if (boards.has(bid)) bid = slug(dir.name, 80) || newId('b');
 			if (boards.has(bid)) {
@@ -332,7 +340,7 @@ export class Store {
 	private cardName(title: string, id: string): string {
 		if (!this.settings.plainNames) return `${slug(title, 50) || 'card'}--${id}`;
 		const n = title.replace(/[\\/:*?"<>|#^[\]]+/g, ' ').replace(/\s+/g, ' ').replace(/^\.+|\.+$/g, '').trim().slice(0, 90).trim();
-		return n || 'Card';
+		return fileOk(whole(n)) || 'Card';
 	}
 
 	/* ---------------- cards */
@@ -431,7 +439,7 @@ export class Store {
 	/* ---------------- boards */
 	async addBoard(data: Partial<BoardData> & { name: string }): Promise<string> {
 		const id = newId('b');
-		const base = this.path('boards', slug(data.name) || 'board');
+		const base = this.path('boards', fileOk(slug(data.name) || 'board'));
 		let dir = base;
 		for (let n = 2; this.app.vault.getAbstractFileByPath(dir); n++) dir = `${base}-${n}`;
 		const b: BoardData = { ...FRESH, created: Date.now(), ...data };
@@ -528,7 +536,7 @@ export class Store {
 		for (let n = 2; b.people.some(x => x.id === id); n++) id = `${base}-${n}`;
 		const dir = `${b.folder}/people`;
 		await this.folder(dir);
-		const f = await this.app.vault.create(this.freePath(dir, id), newFile(PERSON_ORDER, { fields: dropEmpty({ id, name: p.name, role: p.role || undefined }), body: p.notes ?? '' }));
+		const f = await this.app.vault.create(this.freePath(dir, fileOk(id)), newFile(PERSON_ORDER, { fields: dropEmpty({ id, name: p.name, role: p.role || undefined }), body: p.notes ?? '' }));
 		const person: Person = { id, name: p.name, role: p.role ?? '', notes: p.notes ?? '', path: f.path };
 		const now = this.boards.get(bid);
 		if (now) now.people = [...now.people, person].sort((x, y) => x.name.localeCompare(y.name));

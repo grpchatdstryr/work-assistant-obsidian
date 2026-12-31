@@ -1,9 +1,10 @@
 /* Boards and tags: make a board, change it, delete it, get it back, and give tags a color, an icon and a note. */
+import { FileSystemAdapter } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, TagStyle } from '../core/types';
 import { ICON_WORDS } from '../core/iconwords';
 import { fmtD } from '../core/dates';
-import { Confirm, Popup, button, icon, say, toast } from './kit';
+import { Confirm, Popup, button, copy, icon, say, toast } from './kit';
 import { TAG_COLORS, tagPill } from './tags';
 
 export const LOOKS: [string, string][] = [
@@ -72,6 +73,8 @@ export class BoardSettings extends Popup {
 		};
 		plugin.look(this.modalEl, b);
 		draw();
+		const fw = this.field(el, 'Your folder', 'all boards are saved here');
+		button(fw, { text: fullPath(plugin, store.root), icon: 'folder', cls: 'wa-folder', onClick: () => plugin.openFolder() }).id = fw.dataset.for ?? '';
 		const err = el.createEl('p', { cls: 'wa-error', attr: { role: 'alert' } });
 		el.createEl('p', { cls: 'wa-path', text: `${b.folder}/board.md` });
 		this.dirty = () => name.value.trim() !== b.name || desc.value.trim() !== b.desc.trim() || look !== b.look;
@@ -104,6 +107,31 @@ export class BoardSettings extends Popup {
 				err.setText(`Not saved: ${say(e)}`);
 			}
 		});
+	}
+}
+/** Where something in the vault is on this computer. On a phone other apps can't use such a path, so it is the place in the vault. */
+function fullPath(plugin: WorkAssistantPlugin, path: string): string {
+	const a = plugin.app.vault.adapter;
+	return a instanceof FileSystemAdapter ? a.getFullPath(path) : path;
+}
+/** Where the files are: all of it, and this board's part. */
+export class FolderPopup extends Popup {
+	constructor(plugin: WorkAssistantPlugin, b: Board | null) {
+		super(plugin, 'Your folder');
+		const el = this.contentEl;
+		el.createEl('p', { cls: 'wa-dim', text: 'Every board, card and note is a plain file in here. Point your AI at it, or back it up.' });
+		const ul = el.createEl('ul', { cls: 'wa-rows' });
+		for (const [name, path] of [['All boards', plugin.store.root], ...(b ? [[`This board: ${b.name}`, b.folder]] : [])] as [string, string][]) {
+			const li = ul.createEl('li');
+			const t = li.createDiv({ cls: 'wa-rows-text' });
+			const full = fullPath(plugin, path);
+			t.createDiv({ text: name });
+			t.createEl('small', { text: full });
+			button(li, { text: 'Copy', label: `Copy the path: ${name}`, onClick: () => void copy(full, 'Path copied') });
+		}
+		el.createEl('p', { cls: 'wa-dim', text: "Want another folder? Change it in this plugin's settings. That moves, copies and deletes nothing: your boards stay where they are, and the board shows what is in the new folder. To bring your boards along, move the folder first." });
+		const { right } = this.bar();
+		this.cancel(right, 'Close');
 	}
 }
 export async function deleteBoard(plugin: WorkAssistantPlugin, b: Board): Promise<void> {

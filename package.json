@@ -1,6 +1,6 @@
 {
 	"name": "work-assistant-plugin",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"description": "The Work Assistant board inside Obsidian, on plain Markdown notes.",
 	"private": true,
 	"type": "module",

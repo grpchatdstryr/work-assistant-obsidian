@@ -57,7 +57,7 @@ export const progress = (t: CardData): { done: number; all: number } | null => {
 };
 
 /** Who has the card: the "**owner:** worker" line in its handoff. */
-export const AI_ROLES = ['collector', 'assigner', 'worker', 'checker'];
+export const AI_ROLES = ['collector', 'assigner', 'worker', 'checker', 'coordinator'];
 export const holder = (t: CardData): string => {
 	const m = /^\s*[-*]?\s*\**owner:?\**:?\s*(.+)$/im.exec(t.handoff);
 	return m?.[1] ? m[1].replace(/[*`_]/g, '').replace(/\(.*$/, '').trim().toLowerCase().slice(0, 40) : '';

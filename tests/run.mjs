@@ -405,6 +405,46 @@ void cards;
 	eq([store.old, store.warnings], [0, []], 'and nothing to update');
 	store.close();
 }
+{
+	/* odd values, half an emoji, names Windows can't make, and a board.md nobody can read: nothing is lost and nothing hides */
+	const { store, v, text, done, errors } = await fresh();
+	const bid = await store.addBoard({ name: 'Con' });
+	const D = 'Work Assistant/boards/con-';
+	ok(store.boards.get(bid).folder === D, 'a board called con gets a folder Windows can make');
+	const who = await store.addPerson(bid, { name: 'Aux' });
+	ok(v.data.has(`${D}/people/aux-.md`) && who.id === 'aux', 'and so does a person called aux');
+	const a = await store.addCard(bid, { title: 'cut \ud83d', summary: '- \ud83d and \ud83d\ude00', tags: ['x'] });
+	await done();
+	ok(!/\\ud83d|[\ud800-\udbff](?![\udc00-\udfff])/i.test(text(a)) && text(a).includes('\ufffd and \ud83d\ude00'), 'half an emoji becomes a mark, a whole one stays');
+	await v.outside(`${D}/cards/inf.md`, '---\ntitle: inf\nrank: 1e999\n---\n');
+	await v.outside(`${D}/cards/two.md`, '---\ntitle: fix: this\nnext: 1e999\n---\n');
+	await v.outside(`${D}/cards/deep.md`, `---\ntitle: deep\nextra: ${'['.repeat(5000)}\n---\n`);
+	await done();
+	eq(store.all(bid).map(t => t.title).sort(), ['cut \ufffd', 'deep', 'fix: this', 'inf'], 'odd cards show');
+	ok(store.all(bid).every(t => Number.isFinite(t.rank)) && store.all(bid).find(t => t.title === 'fix: this').next === '1e999', 'a number too big to be one stays text');
+	await store.setBoard(bid, { today: [a], desc: 'about' });
+	await done();
+	const good = v.data.get(`${D}/board.md`);
+	const bad = '---\nid: half typed';
+	await v.outside(`${D}/board.md`, bad);
+	await done();
+	eq([store.boardList().map(b => b.name), store.boards.get(bid)?.today, store.all(bid).length], [['Con'], [a], 4], 'a broken board.md is still the same board, with its cards');
+	ok(store.warnings.some(w => w.includes('board.md')), 'and the board says so');
+	await store.setBoard(bid, { desc: 'lost?' }).catch(() => {});
+	await done();
+	ok(v.data.get(`${D}/board.md`) === bad && errors.length > 0, 'it is never written over');
+	const again = new Store(store.app, { folder: 'Work Assistant', plainNames: false });
+	await v.outside(`${D}/board.md`, good.replace('---\n', '---\n').replace(/\n---\n[\s\S]*$/, '\n'));
+	await again.scan();
+	eq([again.boardList().map(b => b.id), again.all(bid).length], [[bid], 4], 'also when it was broken before Obsidian started');
+	again.close();
+	await v.outside(`${D}/board.md`, good);
+	await done();
+	eq([store.boards.get(bid).desc, store.warnings.filter(w => w.includes('board.md'))], ['about', []], 'fixed, it is all back');
+	store.close();
+}
+eq(cards.holder({ handoff: '- **owner:** coordinator' }), 'coordinator', 'a coordinator can have a card');
+ok(cards.AI_ROLES.includes('coordinator'), 'and is one of the roles');
 const wa = process.env.WA ?? join(here, '../../work-assistant');
 if (existsSync(join(wa, 'app/js/folder.js'))) await parity({ wa, core, fresh, ok, eq });
 else console.log('Work Assistant is not next to this folder, so the side by side check was skipped.');

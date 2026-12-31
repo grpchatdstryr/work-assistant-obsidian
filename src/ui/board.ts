@@ -23,6 +23,8 @@ export class BoardView extends ItemView {
 	private search: SearchBox | null = null;
 	private frame = 0;
 	private topKey = '';
+	private focused = '';
+	private focusedAt = 0;
 	private timeKey = '';
 	private desc = new Component();
 	private width = 0;
@@ -160,17 +162,26 @@ export class BoardView extends ItemView {
 		on([], 'a', act(id => void p.act.archive(id)));
 		on(['Shift'], 'd', act(id => void p.act.remove(id)));
 		on([], 'c', act(id => void copyId(id)));
+		on([], 'e', act(id => p.openCard(id)));
 	}
-	/** The card a key acts on: the one under the mouse, or the one you tabbed to. */
+	/** The card a key acts on: the one under the mouse or the one you tabbed to, whichever you did last. */
 	under(): string {
+		const p = this.plugin;
 		const a = this.contentEl.doc.activeElement?.closest<HTMLElement>('.wa-card[data-id]');
-		return this.plugin.hovered || (a && a.matches(':focus-visible') ? (a.dataset.id ?? '') : '');
+		const tabbed = a?.matches(':focus-visible') ? (a.dataset.id ?? '') : '';
+		return p.hovered && (!tabbed || p.hoveredAt >= this.focusedAt) ? p.hovered : tabbed;
 	}
 
 	/* ---------------- drawing */
 	private build(): void {
 		const el = this.contentEl;
 		const p = this.plugin;
+		this.registerDomEvent(el, 'focusin', e => {
+			/* a card that is drawn again gets its focus back. that is not you tabbing to it */
+			const id = (e.target as HTMLElement).closest<HTMLElement>('.wa-card[data-id]')?.dataset.id ?? '';
+			if (id !== this.focused) this.focusedAt = Date.now();
+			this.focused = id;
+		});
 		const bar = el.createDiv({ cls: 'wa-bar' });
 		const name = button(bar, { cls: 'wa-board-name', kind: 'icon', onClick: e => this.boardMenu(e) });
 		setTooltip(name, 'Boards and board settings');

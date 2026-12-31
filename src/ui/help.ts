@@ -10,7 +10,7 @@ export class KeysPopup extends Popup {
 		const el = this.contentEl;
 		const G: [string, [string, string][]][] = [
 			['On the board', [['N', 'Quick add a card'], ['B', 'Inbox: dump a thought, sort it later'], ['P', 'Park an idea, focus stays put'], [`/`, `Search or filter (${MOD} + F too)`], ['T', 'Show or hide the timeline'], ['?', 'This list']]],
-			['On a card (hover it, or tab to it)', [['D', 'Move it to done, with undo'], ['A', 'Archive it, with undo'], ['C', 'Copy its id. Paste it in another card to link this one'], ['Shift D', 'Delete it, with undo'], ['Enter', 'Open it'], [`${MOD} click`, 'Open it as a note'], ['Alt arrows', 'Move it to another column, or up and down']]],
+			['On a card (hover it, or tab to it)', [['D', 'Move it to done, with undo'], ['A', 'Archive it, with undo'], ['Shift D', 'Delete it, with undo'], ['C', 'Copy its id. Paste it in another card to link this one'], ['E', 'Edit it (Enter works too, on a card you tabbed to)'], [`${MOD} click`, 'Open it as a note'], ['Alt arrows', 'Move it to another column, or up and down']]],
 			['While you write in a card', [[`${MOD} B`, 'Bold what you highlighted, again to undo'], [`${MOD} I`, 'Italic, same way'], ['[[', 'Link another card or a note'], ['@', 'Name a person, they join the card'], [`${MOD} Enter`, 'Save']]],
 			['In any popup', [['Esc', 'Close it'], ['Enter', 'Save in quick add and small questions'], [`${MOD} Enter`, 'Press the main button']]],
 		];

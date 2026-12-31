@@ -35,7 +35,22 @@ No AI today? Do any step by hand. It's the same cards and the same files.
 
 Under all that sits the **trail**: one line per change, with when, who and why. Open it when you wonder "why did this move?"
 
-Two rules make it work: **read the card before you start, update the handoff before you stop.** And one habit: **one chat per card.**
+Two rules make it work: **read the card before you start, update the handoff before you stop.** And one habit: **one chat per card.** (A project's own agent can take card after card, if it reads each card fresh.)
+
+## Many projects, one place to talk
+
+Each project can have its own agent. Then you don't want to run between chats: you talk to one, the **coordinator**, and it passes the work on.
+
+1. You say: "ask the website agent to fix the signup page".
+2. The coordinator writes the ask on a card, finds that project's session, and sends it a short message.
+3. The website agent works in its project, and keeps its card up to date.
+4. It needs an answer? It asks the coordinator. An answer that is written down somewhere, it gets. For anything else, the coordinator asks you.
+5. Finished? It writes what changed and what it checked on the card, then tells the coordinator.
+6. The coordinator tells you what is ready to look at, and what still needs testing.
+
+They send the messages with your AI tool's own messaging between sessions. The card keeps the task, the answers and the results, so a message that comes late, or never, loses nothing. Sending, publishing, deploying and deleting still wait for your ok, in your own words. Who handed what to whom stays on the card: in the project itself (files, commits, pull requests) they only write about the work.
+
+Every role is also a real agent you can pick in Claude Code and Copilot, each with its own list of tools. Those files belong in your AI tool's project, not in your vault. [Get them from Work Assistant](https://github.com/grpchatdstryr/work-assistant/blob/main/agents/README.md#agents-you-can-pick).
 
 ## Set it up once
 

@@ -2093,6 +2093,14 @@ body.wa-dragging * {
 	font-size: var(--font-ui-smaller);
 	overflow-wrap: anywhere;
 }
+.wa button.wa-folder {
+	justify-content: flex-start;
+	height: auto;
+	padding-block: 6px;
+	white-space: normal;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
 .wa .wa-facts .wa-path {
 	flex-basis: 100%;
 }

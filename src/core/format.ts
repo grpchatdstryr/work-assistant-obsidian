@@ -75,6 +75,12 @@ export const slug = (s: string, n = 60): string =>
 		.replace(/^-+|-+$/g, '');
 export const goodId = (s: unknown): s is string => typeof s === 'string' && ID_RE.test(s);
 export const safeId = (s: string): string => (ID_RE.test(s) ? s : slug(s, 80) || 'x');
+/** Half an emoji, cut off by a length limit, can't be saved in a file. It becomes a replacement mark. */
+export const whole = (s: string): string => s.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, m => (m.length === 2 ? m : '\ufffd'));
+/** Windows can't make a file or folder called con, aux, nul or com1, so those get a dash. */
+export const fileOk = (n: string): string => (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? `${n}-` : n);
+/** JSON writes half an emoji as \ud83d. Same thing, other spelling. */
+const json = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (typeof x === 'string' ? whole(x) : x));
 const text = (v: unknown): string =>
 	typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : v instanceof Date ? isoD(v) : '';
 
@@ -90,10 +96,10 @@ export function enc(key: string, v: unknown): string {
 		if (iso) return iso;
 	}
 	if (v === null || v === undefined) return 'null';
-	if (typeof v === 'string') return plainOk(v, false) ? v : JSON.stringify(v);
+	if (typeof v === 'string') return plainOk(v, false) ? whole(v) : json(v);
 	if (Array.isArray(v) && v.every((x): x is string => typeof x === 'string'))
-		return '[' + v.map(x => (plainOk(x, true) ? x : JSON.stringify(x))).join(', ') + ']';
-	return JSON.stringify(v);
+		return '[' + v.map(x => (plainOk(x, true) ? whole(x) : json(x))).join(', ') + ']';
+	return json(v);
 }
 
 /* ---------------- a file as lines */
@@ -115,7 +121,7 @@ function split(raw: string): Doc {
 	if (end < 0) throw new BadFile('the properties start with --- but never end with ---');
 	return { bom, eol, head: lines.slice(1, end), open: lines[0] ?? '---', shut: lines[end] ?? '---', body: lines.slice(end + 1) };
 }
-const joinDoc = (d: Doc): string => d.bom + (d.head ? [d.open, ...d.head, d.shut, ...d.body] : d.body).join(d.eol);
+const joinDoc = (d: Doc): string => whole(d.bom + (d.head ? [d.open, ...d.head, d.shut, ...d.body] : d.body).join(d.eol));
 
 /* ---------------- reading properties */
 function splitFlow(s: string): string[] {
@@ -159,7 +165,8 @@ function dec(raw: string): unknown {
 	if (low === 'true') return true;
 	if (low === 'false') return false;
 	if (low === 'null' || low === '~') return null;
-	return NUM_RE.test(s) ? Number(s) : s;
+	/* a number too big to be one, like 1e999, stays text */
+	return NUM_RE.test(s) && Number.isFinite(Number(s)) ? Number(s) : s;
 }
 /** Work Assistant's own forgiving reader, used when the YAML has a mistake in it (like `title: fix: the vpn`). */
 function lenient(head: string[]): Fields {

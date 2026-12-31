@@ -128,6 +128,7 @@ export function addCommands(plugin: WorkAssistantPlugin): void {
 	);
 	cmd('new-board', 'New board', 'plus', () => plugin.newBoard(), () => true);
 	cmd('board-settings', 'Board settings', 'settings', () => plugin.openBoardSettings());
+	cmd('your-folder', 'Your folder: where the files are', 'folder', () => plugin.openFolder(), () => true);
 	cmd('deleted-boards', 'Deleted boards', 'trash-2', () => plugin.openTrash(), () => plugin.store.trashCount() > 0);
 	cmd('welcome-board', 'Make the welcome board', 'sparkles', () => plugin.makeWelcome(), () => plugin.store.loaded);
 

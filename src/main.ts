@@ -21,7 +21,7 @@ import { BlockedAsk, CardEditor } from './ui/editor';
 import type { QuickAddStart } from './ui/popups';
 import { AllPopup, ArchivePopup, DailyPopup, InboxPopup, ParkPopup, ParkQuick, PeoplePopup, PersonPopup, QuickAddPopup, ReportPopup, WinsPopup } from './ui/popups';
 import { ReviewPopup } from './ui/review';
-import { BoardSettings, NewBoardPopup, TagsPopup, TrashPopup } from './ui/manage';
+import { BoardSettings, FolderPopup, NewBoardPopup, TagsPopup, TrashPopup } from './ui/manage';
 import { FocusPopup } from './ui/focus';
 import { GuidePopup, KeysPopup } from './ui/help';
 import { cardMenu, columnMenu } from './ui/menus';
@@ -46,6 +46,7 @@ export default class WorkAssistantPlugin extends Plugin {
 	popups = new Set<Popup>();
 	/** The card under the mouse. */
 	hovered = '';
+	hoveredAt = 0;
 	/** The card that gets the focus back after the next draw. */
 	refocus = '';
 	private redraws = new Set<() => void>();
@@ -348,6 +349,9 @@ export default class WorkAssistantPlugin extends Plugin {
 	}
 	openBoardSettings(): void {
 		this.on(b => new BoardSettings(this, b));
+	}
+	openFolder(): void {
+		new FolderPopup(this, this.board).open();
 	}
 	openTrash(): void {
 		new TrashPopup(this, 'Deleted boards').open();
