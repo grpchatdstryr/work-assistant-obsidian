@@ -3,7 +3,7 @@ import type WorkAssistantPlugin from './main';
 import type { Board, Card, CardData, Energy, Status } from './core/types';
 import { colName } from './core/types';
 import { isArchived, isLater, isMed, isStale, isTmr, tmrDay } from './core/cards';
-import { fmtDate, isoD } from './core/dates';
+import { dueTime, fmtDue, isoD } from './core/dates';
 import { say, toast } from './ui/kit';
 
 export class Actions {
@@ -93,10 +93,13 @@ export class Actions {
 		const t = this.card(id);
 		if (t) await this.change(t, { energy: e }, `${e ? `Energy ${{ high: 'high', med: 'medium', low: 'low', easy: 'super easy' }[e]}` : 'Energy cleared'}: ${t.title}`);
 	}
-	async due(id: string, d: Date | null): Promise<void> {
+	/** A new day, or none. The card keeps its time, unless you give another one ('' takes it off). */
+	async due(id: string, d: Date | null, time?: string): Promise<void> {
 		const t = this.card(id);
-		const v = d ? isoD(d) : '';
-		if (t && t.due !== v) await this.change(t, { due: v }, `${d ? `Due ${fmtDate(d)}` : 'Date cleared'}: ${t.title}`);
+		if (!t) return;
+		const at = time ?? dueTime(t.due);
+		const v = d ? isoD(d) + (at ? `T${at}` : '') : '';
+		if (t.due !== v) await this.change(t, { due: v }, `${d ? `Due ${fmtDue(v)}` : 'Date cleared'}: ${t.title}`);
 	}
 	async archive(id: string): Promise<void> {
 		const t = this.card(id);

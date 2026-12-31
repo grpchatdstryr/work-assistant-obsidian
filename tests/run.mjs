@@ -42,6 +42,37 @@ for (const [text, now, want, keep] of cases) {
 	eq(at({ bottom: 393, screen: 393, view: { top: 0, height: 190 } }), { cover: 203, end: 190, top: 0, open: true }, 'phone on its side');
 }
 
+/* ---------------- due: a day, or a day and a time */
+{
+	const { readDue, dueEnd, fmtDue, dueTime, pd, isoD, addD } = dates;
+	for (const [raw, want] of [
+		['2026-12-28', '2026-12-28'], ['2026-12-28T15:00', '2026-12-28T15:00'], ['2026-12-28T15:00:00', '2026-12-28T15:00'], ['2026-12-28 15:00', '2026-12-28T15:00'],
+		['2026-12-28T9:05', '2026-12-28T09:05'], ['2026-12-28T15:00:00.123', '2026-12-28T15:00'], ['2026-12-28T00:00', '2026-12-28T00:00'], ['2026-12-28T25:00', '2026-12-28'],
+		['2026-12-28T15:75', '2026-12-28'], ['2026-12-28 maybe', '2026-12-28'], ['2026-02-30', ''], ['2026-02-30T15:00', ''], ['soon', ''], [null, ''], [5, ''], ['2026-12-28T00:00:00Z', '2026-12-28'],
+		[new Date('2026-12-28'), '2026-12-28'], [new Date('2026-12-28T15:00:00Z'), '2026-12-28T15:00'],
+	]) eq(readDue(raw), want, `reads due ${raw}`);
+	const z = new Date(Date.UTC(2026, 11, 28, 20, 0));
+	eq(readDue('2026-12-28T15:00:00-05:00'), `${isoD(z)}T${dates.p2(z.getHours())}:${dates.p2(z.getMinutes())}`, 'a time zone becomes local time');
+	eq([fmtDue('2026-12-28'), fmtDue('2026-12-28T15:00'), fmtDue('2026-12-28T00:05'), fmtDue('2026-12-28T12:00'), fmtDue('')], ['Dec 28', 'Dec 28, 3:00 PM', 'Dec 28, 12:05 AM', 'Dec 28, 12:00 PM', ''], 'how it is shown');
+	eq([isoD(pd('2026-12-28T23:59')), isoD(pd('2026-12-28')), dueTime('2026-12-28')], ['2026-12-28', '2026-12-28', ''], 'the day never moves');
+	eq([dueEnd('2026-12-28'), dueEnd('2026-12-28T15:00'), dueEnd('')], [new Date(2026, 11, 29).getTime(), new Date(2026, 11, 28, 15).getTime(), null], 'when it is late');
+	const t = (due, x = {}) => ({ id: due, status: 'ready', due, rank: 1, tags: [], ...x });
+	const at = ms => { const d = new Date(ms); return `${isoD(d)}T${dates.p2(d.getHours())}:${dates.p2(d.getMinutes())}`; };
+	const day = isoD(new Date());
+	eq([t(day), t(isoD(addD(new Date(), -1))), t(at(Date.now() - 6e4)), t(at(Date.now() + 12e4)), t(at(Date.now() - 6e4), { status: 'done' })].map(cards.isOverdue), [false, true, true, false, false], 'late after its time, or after its day');
+	eq(['2027-05-05', '2027-05-05T15:00', '2027-05-05T09:00', '2027-05-04'].map(d => t(d)).sort(cards.byUrgency(new Set())).map(x => x.due), ['2027-05-04', '2027-05-05T09:00', '2027-05-05T15:00', '2027-05-05'], 'same day: by time, then the ones without');
+	/* quick add. Wednesday Dec 16 2026 */
+	const W = new Date(2026, 11, 16);
+	for (const [text, title, due] of [
+		['call mom fri 3pm', 'call mom', '2026-12-18T15:00'], ['call mom fri at 3pm', 'call mom', '2026-12-18T15:00'], ['call mom fri 3:30 pm', 'call mom', '2026-12-18T15:30'], ['call mom, fri @ 3pm', 'call mom', '2026-12-18T15:00'],
+		['pay rent tmr 15:00, bug', 'pay rent', '2026-12-17T15:00'], ['gift by dec 24 at 9am', 'gift', '2026-12-24T09:00'], ['trip 24 dec 2026 at 3 pm', 'trip', '2026-12-24T15:00'], ['x, sun 12am', 'x', '2026-12-20T00:00'],
+		['x fri 12pm', 'x', '2026-12-18T12:00'], ['call at 3pm', 'call at 3pm', ''], ['call fri at 3', 'call fri at 3', ''], ['x fri 13pm', 'x fri 13pm', ''], ['x fri 24:00', 'x fri 24:00', ''], ['fri 3pm', 'fri 3pm', ''], ['fix vpn fri', 'fix vpn', '2026-12-18'],
+	]) {
+		const r = quickadd.parseQuickAdd(text, { now: W, tags: ['bug'] });
+		eq([r.title, r.due], [title, due], `quick add "${text}"`);
+	}
+}
+
 /* ---------------- links in notes */
 {
 	const { obsidianNote, isBare, webLink } = weblinks;
@@ -157,6 +188,29 @@ const fresh = async (folder = 'Work Assistant', plainNames = false) => {
 	};
 	return { app, store, errors, text, done, v: app.vault, off };
 };
+/* a due date with a time, in a card's file */
+{
+	const raw = d => `---\nid: tduetime0001\ntitle: x\nstatus: ready\ndue: ${d}\nmine: keep\n---\n\ntext\n`;
+	for (const d of ['2026-12-28', '2026-12-28T15:00', '2026-12-28T15:00:00', '2026-12-28 15:00', '2026-12-28T25:00']) {
+		const { store, v, done } = await fresh();
+		const bid = await store.addBoard({ name: 'Due' });
+		const f = await v.create(`Work Assistant/boards/${store.boards.get(bid).folder.split('/').pop()}/cards/x--tduetime0001.md`, raw(d));
+		await done();
+		store.touch(f);
+		await wait(400);
+		const c = store.cards.get('tduetime0001');
+		eq(c?.due, dates.readDue(d), `card file with due ${d}`);
+		if (!c) continue;
+		await store.setCard(c.id, { next: 'go' });
+		ok(v.data.get(c.path).includes(`due: ${d}\n`), `another change leaves "${d}" as it is written`);
+		await store.setCard(c.id, { due: '2027-01-02T08:30' });
+		ok(v.data.get(c.path).includes('due: 2027-01-02T08:30\n') && v.data.get(c.path).includes('mine: keep'), 'a new time is written plain, no quotes');
+		await store.setCard(c.id, { due: '2027-01-02' });
+		ok(v.data.get(c.path).includes('due: 2027-01-02\n'), 'clearing the time leaves the day');
+		await store.setCard(c.id, { due: '' });
+		ok(!v.data.get(c.path).includes('due:'), 'clearing the date clears both');
+	}
+}
 {
 	const { store, text, done, v, errors } = await fresh();
 	const bid = await store.addBoard({ name: 'My work' });

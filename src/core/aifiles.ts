@@ -100,7 +100,8 @@ results, links, what was checked.
 
 - \`status\` is the column: \`backlog\`, \`ready\`, \`progress\`, \`blocked\`, \`review\`, \`done\`.
 - \`priority\`: \`high\`, \`medium\` or \`low\`. leave it out for normal.
-- times are your local time with no time zone, like \`2026-12-21T09:05:00\`, so obsidian sees a date and time.
+- \`due\` is a day, \`2026-12-24\`, or a day and a time, \`2026-12-24T15:00\`: local time, 24 hours, no seconds, no time zone. add a time only when the person said one.
+- other times are your local time with no time zone, like \`2026-12-21T09:05:00\`, so obsidian sees a date and time.
 - **handoff:** what the next helper needs. **owner** is who has the card now: \`assigner\`, \`worker\`, \`checker\`, \`coordinator\`, or \`you\` (the person).
 - **trail:** why the card changed, one line each, newest last: \`- <date time>, <role>: <what>, <why>\`.
 - a link to another card is \`[[file name of the card|card name]]\`. any other \`[[link]]\` is a note in the vault.

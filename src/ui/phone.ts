@@ -2,7 +2,7 @@
 import { roomNow } from '../core/keyboard';
 import type { Room } from '../core/keyboard';
 
-const types = (el: Element | null): boolean => !!el?.matches('textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="date"], [type="button"])');
+const types = (el: Element | null): boolean => !!el?.matches('textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="date"], [type="time"], [type="button"])');
 
 /** Where you can see on this screen right now, for something that lives in an area ending at `bottom`. */
 export function room(win: Window, bottom: number): Room {

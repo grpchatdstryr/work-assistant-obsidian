@@ -1,6 +1,6 @@
 /* Quick add: one line in, one card out. Ported from Work Assistant's quickadd.js, same rules, same tests (tests/quickadd.mjs). */
 import type { Status } from './types';
-import { addD, isoD } from './dates';
+import { addD, isoD, p2 } from './dates';
 
 const WDA: Record<string, number> = {
 	sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, weds: 3, wednesday: 3,
@@ -62,6 +62,21 @@ export function parseDate(phrase: string, now = new Date(), strict = false): Dat
 	m = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)(?: (\d{4}))?$/.exec(s);
 	mo = m?.[2] ? own(MOA, m[2]) : undefined;
 	return m && mo !== undefined ? roll(mo, Number(m[1]), m[3]) : null;
+}
+
+const TIME_END = /^(.+?) (?:(?:at|@) ?)?(?:(\d{1,2})(?::(\d{2}))? ?(am|pm)|(\d{1,2}):(\d{2}))$/;
+/** A date, maybe with a time behind it: "fri", "fri 3pm", "dec 24 at 15:00". A time on its own is not a date. */
+export function parseDue(phrase: string, now = new Date(), strict = false): string {
+	const d = parseDate(phrase, now, strict);
+	if (d) return isoD(d);
+	const m = TIME_END.exec(phrase.trim().toLowerCase().replace(/\s+/g, ' '));
+	const day = m?.[1] ? parseDate(m[1], now, strict) : null;
+	if (!m || !day) return '';
+	let h = Number(m[2] ?? m[5]);
+	const mi = Number(m[3] ?? m[6] ?? 0);
+	if (mi > 59 || (m[4] ? h < 1 || h > 12 : h > 23)) return '';
+	if (m[4]) h = (h % 12) + (m[4] === 'pm' ? 12 : 0);
+	return `${isoD(day)}T${p2(h)}:${p2(mi)}`;
 }
 
 export type TokKind = 'due' | 'col' | 'high' | 'med' | 'low' | 'today' | 'tmr' | 'energy' | 'ppl' | 'tag';
@@ -150,11 +165,11 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 		}
 		return null;
 	};
-	/* the longest date at the end of some words, up to 4 of them */
+	/* the longest date at the end of some words. "24 dec 2026 at 3 pm" is as long as it gets */
 	const tailDate = (ws: string[], strict: boolean) => {
-		for (let n = Math.min(4, ws.length); n >= 1; n--) {
+		for (let n = Math.min(6, ws.length); n >= 1; n--) {
 			const ph = ws.slice(-n).join(' ');
-			const d = parseDate(ph, now, strict);
+			const d = parseDue(ph, now, strict);
 			if (d) return { n, ph, d };
 		}
 		return null;
@@ -189,7 +204,7 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 			}
 			const td = tailDate(ws, true);
 			if (!td) break;
-			const t: Tok = ['due', td.ph, isoD(td.d)];
+			const t: Tok = ['due', td.ph, td.d];
 			let n = td.n;
 			if (ws.length > n && /^(by|due)$/i.test(ws[ws.length - n - 1] ?? '')) n++;
 			if (!ok(t, st()) || ws.length <= n) break;
@@ -220,10 +235,10 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 		if (wl === 'medium priority' || wl === 'med priority') return one(['med', whole, '1']);
 		for (let i = 0; i < ws.length; ) {
 			let hit = 0;
-			for (let n = Math.min(4, ws.length - i); n >= 1 && !hit; n--) {
+			for (let n = Math.min(6, ws.length - i); n >= 1 && !hit; n--) {
 				const ph = ws.slice(i, i + n).join(' ');
-				const d = parseDate(ph, now, false);
-				if (d && add(['due', ph, isoD(d)])) hit = n;
+				const d = parseDue(ph, now, false);
+				if (d && add(['due', ph, d])) hit = n;
 			}
 			if (hit) {
 				i += hit;

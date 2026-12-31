@@ -4,7 +4,7 @@ import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
 import { colName } from '../core/types';
 import { AI_ROLES, createdDay, dueText, hasDone, holder, isLater, isLow, isMed, isOverdue, isStale, isTmr, progress, took } from '../core/cards';
-import { ago, fmtD, fmtDate, pd } from '../core/dates';
+import { ago, fmtDate, fmtDue, pd } from '../core/dates';
 import { URL_RE } from '../core/weblinks';
 import { peopleIn, withNamed } from '../core/links';
 import { button, hint, icon, inBox, pill, toast } from './kit';
@@ -17,7 +17,7 @@ const drawn = new WeakMap<HTMLElement, string>();
 /** Changes when anything drawn on the card changes, so cards that stay the same are not drawn again. */
 export const cardKey = (plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean, day: string): string =>
 	[
-		JSON.stringify(t), today, day, isStale(t), t.tags.map(g => JSON.stringify(b.tagStyle[g] ?? '')).join(), t.people.map(k => b.people.find(p => p.id === k)?.name ?? '').join(),
+		JSON.stringify(t), today, day, isStale(t), isOverdue(t), t.tags.map(g => JSON.stringify(b.tagStyle[g] ?? '')).join(), t.people.map(k => b.people.find(p => p.id === k)?.name ?? '').join(),
 		/* names of cards and people linked in the text live elsewhere */
 		plain(plugin, `${t.summary}\n${t.next}\n${t.blockers}\n${t.summary ? '' : t.goal}`, b),
 	].join('|');
@@ -26,7 +26,7 @@ const tone = (t: Card): string => `${t.high ? 'is-high' : isMed(t) ? 'is-med' : 
 const bare = (s: string): string => s.replace(URL_RE, m => (m.startsWith('obsidian:') ? '' : m)).replace(/\s{2,}/g, ' ').trim();
 const facts = (t: Card): string => {
 	const c = createdDay(t);
-	return [c ? `Created ${fmtDate(c)}` : '', t.updated ? `updated ${ago(t.updated)}` : '', t.due ? `due ${fmtD(t.due)}` : ''].filter(Boolean).join(' · ');
+	return [c ? `Created ${fmtDate(c)}` : '', t.updated ? `updated ${ago(t.updated)}` : '', t.due ? `due ${fmtDue(t.due)}` : ''].filter(Boolean).join(' · ');
 };
 function energyPill(el: HTMLElement, t: Card): void {
 	const e = ENERGY.find(x => x[0] === t.energy);

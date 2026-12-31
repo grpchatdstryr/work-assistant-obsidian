@@ -4,7 +4,7 @@ import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
 import { COLS, colName, hasFilters, noFilters } from '../core/types';
-import { matches } from '../core/cards';
+import { isOverdue, matches } from '../core/cards';
 import { isoD, newId, today0 } from '../core/dates';
 import { reviewDue } from '../core/reports';
 import { button, copyId, icon, inBox } from './kit';
@@ -270,7 +270,7 @@ export class BoardView extends ItemView {
 		if (time) {
 			const key = [
 				day, this.plugin.zoom, this.contentEl.clientWidth, JSON.stringify(this.filters), b.id, today.join(),
-				store.live(b.id).filter(t => t.due).map(t => `${t.id}${t.due}${t.title}${t.status}${t.high ? 1 : t.med ? 2 : 0}${t.later ? 1 : 0}${show(t) ? 1 : 0}`).join(),
+				store.live(b.id).filter(t => t.due).map(t => `${t.id}${t.due}${isOverdue(t) ? 1 : 0}${t.title}${t.status}${t.high ? 1 : t.med ? 2 : 0}${t.later ? 1 : 0}${show(t) ? 1 : 0}`).join(),
 			].join('|');
 			if (key !== this.timeKey || !x.time.childElementCount) {
 				this.timeKey = key;

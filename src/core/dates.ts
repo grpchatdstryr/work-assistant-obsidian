@@ -1,4 +1,5 @@
-/* Dates, ported from Work Assistant's core.js. Due dates are plain "yyyy-mm-dd" strings, times are milliseconds. */
+/* Dates, ported from Work Assistant's core.js. A due date is a plain "yyyy-mm-dd" string, or "yyyy-mm-ddThh:mm" when it has a
+   time: what a clock on the wall says, no time zone. All other times are milliseconds. */
 export const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 export const WD = 'Sun Mon Tue Wed Thu Fri Sat'.split(' ');
 export const DAY = 864e5;
@@ -8,9 +9,9 @@ export const today0 = (): Date => {
 	return new Date(n.getFullYear(), n.getMonth(), n.getDate());
 };
 export const addD = (d: Date, n: number): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-/** "2026-12-24" to a date, or null when it isn't a real day. */
+/** "2026-12-24" to a date, or null when it isn't a real day. A time behind it is left out: this is always the start of the day. */
 export const pd = (s: unknown): Date | null => {
-	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === 'string' ? s : '');
+	const m = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2})?$/.exec(typeof s === 'string' ? s : '');
 	if (!m) return null;
 	const [y, mo, da] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])];
 	const d = new Date(y, mo, da);
@@ -29,6 +30,37 @@ export const fmtTime = (ms: number): string => {
 	const h = d.getHours();
 	return `${h % 12 || 12}:${p2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
 };
+/** The time in a due date, "15:00", or nothing. */
+export const dueTime = (s: string): string => /T(\d{2}:\d{2})$/.exec(s)?.[1] ?? '';
+/** The moment after which it is late: its time, or the end of the day when it has none. */
+export const dueEnd = (s: string): number | null => {
+	const d = pd(s);
+	if (!d) return null;
+	const [h = 0, m = 0] = dueTime(s).split(':').map(Number);
+	return (dueTime(s) ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m) : addD(d, 1)).getTime();
+};
+/** "3:00 PM" */
+export const fmtDueTime = (s: string): string => {
+	const [h = 0, m = 0] = dueTime(s).split(':').map(Number);
+	return dueTime(s) ? `${h % 12 || 12}:${p2(m)} ${h < 12 ? 'AM' : 'PM'}` : '';
+};
+/** "Dec 24", or "Dec 24, 3:00 PM" */
+export const fmtDue = (s: string): string => [fmtD(s), fmtDueTime(s)].filter(Boolean).join(', ');
+/** A due date the way we keep it, from anything a file may hold. A time zone becomes this device's own time. */
+export function readDue(v: unknown): string {
+	let s = typeof v === 'string' ? v.trim() : '';
+	if (v instanceof Date && !Number.isNaN(v.getTime())) s = v.toISOString().slice(0, 16).replace(/T00:00$/, '');
+	const m = /^(\d{4}-\d{2}-\d{2})(?:[T ]+(\d{1,2}):(\d{2})(?::\d{2}(?:[.,]\d+)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$)?/i.exec(s);
+	const day = m?.[1] ?? '';
+	if (!m || !pd(day)) return '';
+	if (m[2] === undefined || Number(m[2]) > 23 || Number(m[3]) > 59) return day;
+	const time = `${m[2].padStart(2, '0')}:${m[3] ?? '00'}`;
+	if (!m[4]) return `${day}T${time}`;
+	/* midnight in UTC is how some tools write a day without a time */
+	if (time === '00:00' && /^(Z|[+-]00:?(00)?)$/i.test(m[4])) return day;
+	const ms = isoToMs(`${day}T${time}${m[4]}`);
+	return ms === null ? day : (msToIso(ms) ?? day).slice(0, 16);
+}
 export const fmtFull = (ms: number): string => {
 	const d = new Date(ms);
 	return `${fmtDate(d)}, ${d.getFullYear()} ${fmtTime(ms)}`;
@@ -38,7 +70,7 @@ export const fmtLong = (s: string): string => {
 	if (!d) return '';
 	const n = ddiff(d, today0());
 	const rel = n === 0 ? ' · today' : n === 1 ? ' · tomorrow' : n > 1 && n < 14 ? ` · in ${n} days` : '';
-	return `${WD[d.getDay()] ?? ''} ${fmtDate(d)}${rel}`;
+	return `${WD[d.getDay()] ?? ''} ${fmtDue(s)}${rel}`;
 };
 export const ago = (ms: number): string => {
 	if (!Number.isFinite(ms)) return '';

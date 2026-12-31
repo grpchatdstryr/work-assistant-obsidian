@@ -6,7 +6,7 @@ import type { Board, Card, CardData, Energy, Status } from '../core/types';
 import { COLS } from '../core/types';
 import { emptyCard } from '../core/format';
 import { cardAsText, createdDay, findPerson, hasDone, isArchived, isLow, isMed, isTmr, tmrDay, toggleBox, took, trailOf } from '../core/cards';
-import { fmtD, fmtFull, pd } from '../core/dates';
+import { dueTime, fmtD, fmtFull, pd } from '../core/dates';
 import { LINK_KEYS, peopleIn, withNamed } from '../core/links';
 import { Popup, button, copy, copyId, dateBox, grow, icon, say, toast } from './kit';
 import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, parts, plain, renderLine, renderMarkdown } from './text';
@@ -165,21 +165,47 @@ export class CardEditor extends Popup {
 		const two = el.createDiv({ cls: 'wa-two' });
 		const dw = this.field(two, 'Due');
 		const dr = dw.createDiv({ cls: 'wa-due-row' });
-		const { input: due, sync: syncDue } = dateBox(dr, this.vals.due);
+		const { input: due, sync: syncDue } = dateBox(dr, this.vals.due.slice(0, 10));
 		due.id = dw.dataset.for ?? '';
 		const clear = button(dr, { icon: 'x', kind: 'icon', label: 'Clear the date' });
-		const showClear = () => clear.toggle(!!this.vals.due);
-		due.addEventListener('input', () => {
-			this.vals.due = pd(due.value) ? due.value : '';
-			showClear();
-		});
+		/* the time is extra: a quiet button under the date, and a box only once you want one */
+		const add = button(dw, { text: 'Add a time', icon: 'clock', kind: 'link', cls: 'wa-add-time' });
+		const tr = dw.createDiv({ cls: 'wa-due-row' });
+		const { input: time, sync: syncTime } = dateBox(tr, dueTime(this.vals.due), { 'aria-label': 'Time it is due' }, 'time');
+		const noTime = button(tr, { icon: 'x', kind: 'icon', label: 'Clear the time, keep the date' });
+		let timed = !!time.value;
+		const setDue = () => {
+			const day = pd(due.value) ? due.value : '';
+			const at = timed && /^\d{2}:\d{2}/.test(time.value) ? `T${time.value.slice(0, 5)}` : '';
+			this.vals.due = day && day + at;
+			clear.toggle(!!day);
+			add.toggle(!!day && !timed);
+			tr.toggle(!!day && timed);
+		};
+		const dropTime = () => {
+			timed = false;
+			time.value = '';
+			syncTime();
+		};
+		due.addEventListener('input', setDue);
+		time.addEventListener('input', setDue);
 		clear.addEventListener('click', () => {
 			due.value = '';
 			syncDue();
-			this.vals.due = '';
-			showClear();
+			dropTime();
+			setDue();
 		});
-		showClear();
+		add.addEventListener('click', () => {
+			timed = true;
+			setDue();
+			time.focus();
+		});
+		noTime.addEventListener('click', () => {
+			dropTime();
+			setDue();
+			add.focus();
+		});
+		setDue();
 		this.energyRow(this.field(two, 'Energy', 'what it takes'));
 		this.line(this.field(el, 'Summary', 'shows on the card'), 'summary', 'One line: what and why', 160);
 		this.big(this.field(el, 'Goal and context'), 'goal', 'Notes, links, what you know so far. Type [[ to link a card or a note, @ to name a person', 3);

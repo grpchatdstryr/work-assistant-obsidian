@@ -1,7 +1,7 @@
 /* Small questions about cards. No files, no screen. Ported from core.js, board.js and panels.js. */
 import type { Board, Card, CardData, Filters } from './types';
 import { colIndex, colName } from './types';
-import { DAY, addD, ddiff, fmtD, isoD, pd, today0 } from './dates';
+import { DAY, addD, ddiff, dueEnd, fmtDue, isoD, pd, today0 } from './dates';
 
 export const isMed = (t: CardData): boolean => !t.high && t.med;
 export const isLow = (t: CardData): boolean => !t.high && !t.med && t.low;
@@ -11,8 +11,8 @@ export const isLater = (t: CardData): boolean => t.later && t.status !== 'done';
 export const isTmr = (t: CardData): boolean => pd(t.tmr) !== null && t.tmr > isoD(today0());
 export const tmrDay = (): string => isoD(addD(today0(), 1));
 export const isOverdue = (t: CardData): boolean => {
-	const d = pd(t.due);
-	return !!d && t.status !== 'done' && d < today0();
+	const end = dueEnd(t.due);
+	return end !== null && t.status !== 'done' && Date.now() >= end;
 };
 /** Old and quiet for a week, or marked by hand. */
 export const isStale = (t: CardData): boolean =>
@@ -89,7 +89,7 @@ export function urgency(t: Card, onToday: boolean): number {
 	let s = 0;
 	if (d) {
 		const n = ddiff(d, today0());
-		s += n < 0 ? 100 : n === 0 ? 60 : n <= 2 ? 40 : n <= 7 ? 20 : 0;
+		s += n < 0 || isOverdue(t) ? 100 : n === 0 ? 60 : n <= 2 ? 40 : n <= 7 ? 20 : 0;
 	}
 	s += t.high ? 50 : isMed(t) ? 25 : isLow(t) ? -10 : 0;
 	if (onToday) s += 15;
@@ -102,7 +102,7 @@ export const byUrgency =
 	(today: Set<string>) =>
 	(a: Card, c: Card): number =>
 		urgency(c, today.has(c.id)) - urgency(a, today.has(a.id)) ||
-		(pd(a.due)?.getTime() ?? 9e15) - (pd(c.due)?.getTime() ?? 9e15) ||
+		(dueEnd(a.due) ?? 9e15) - (dueEnd(c.due) ?? 9e15) ||
 		colIndex(a.status) - colIndex(c.status) ||
 		a.rank - c.rank;
 
@@ -156,4 +156,4 @@ export function cardAsText(t: CardData, b: Board, plain: (s: string) => string):
 	L.push('', 'please reply with what you did, what is left, and anything blocking.');
 	return L.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
-export const dueText = (t: CardData): string => (pd(t.due) ? `${isOverdue(t) ? 'overdue' : 'due'} ${fmtD(t.due)}` : '');
+export const dueText = (t: CardData): string => (pd(t.due) ? `${isOverdue(t) ? 'overdue' : 'due'} ${fmtDue(t.due)}` : '');

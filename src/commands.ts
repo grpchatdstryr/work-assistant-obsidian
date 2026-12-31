@@ -6,8 +6,8 @@ import type { Editor, TFile } from 'obsidian';
 import type WorkAssistantPlugin from './main';
 import type { Board, Card, Energy } from './core/types';
 import { COLS, colName } from './core/types';
-import { parseDate } from './core/quickadd';
-import { WD, addD, fmtDate, today0 } from './core/dates';
+import { parseDue } from './core/quickadd';
+import { WD, addD, dueTime, fmtDate, fmtDueTime, pd, today0 } from './core/dates';
 import { byUrgency, cardAsText, isLater } from './core/cards';
 import { copy, copyId, icon, toast } from './ui/kit';
 import { cardLink, plain } from './ui/text';
@@ -76,15 +76,17 @@ const pick = (plugin: WorkAssistantPlugin, hint: string, l: Choice[]) => new Pic
 
 function askDue(plugin: WorkAssistantPlugin, t: Card): void {
 	const say = (d: Date) => `${WD[d.getDay()] ?? ''} ${fmtDate(d)}`;
-	new Pick(plugin, `Due date for "${t.title}": fri, dec 24, in 3d`, q => {
-		const at = (text: string, d: Date): Choice => ({ text, note: say(d), icon: 'calendar', run: () => void plugin.act.due(t.id, d) });
+	new Pick(plugin, `Due date for "${t.title}": fri, dec 24 3pm, in 3d`, q => {
+		const at = (text: string, d: Date, time?: string): Choice => ({ text, note: say(d), icon: 'calendar', run: () => void plugin.act.due(t.id, d, time) });
 		if (!q)
 			return [
 				at('Today', today0()), at('Tomorrow', addD(today0(), 1)), at('Next Monday', addD(today0(), (8 - today0().getDay()) % 7 || 7)), at('In a week', addD(today0(), 7)),
+				...(dueTime(t.due) ? [{ text: 'Clear the time', note: 'the date stays', icon: 'clock', run: () => void plugin.act.due(t.id, pd(t.due), '') }] : []),
 				...(t.due ? [{ text: 'Clear the date', icon: 'x', run: () => void plugin.act.due(t.id, null) }] : []),
 			];
-		const d = parseDate(q);
-		return d ? [at(say(d), d)] : [];
+		const v = parseDue(q);
+		const d = pd(v);
+		return d ? [at([say(d), fmtDueTime(v)].filter(Boolean).join(', '), d, dueTime(v) || undefined)] : [];
 	}).open();
 }
 

@@ -2020,6 +2020,12 @@ body.wa-dragging * {
 	flex: 1;
 	min-width: 0;
 }
+.wa-editor button.wa-add-time {
+	align-self: flex-start;
+	padding-inline: 2px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
 .wa-editor .wa-view {
 	min-height: var(--input-height, 30px);
 	padding: 5px 10px;
@@ -2254,13 +2260,13 @@ body.wa-dragging * {
 	overflow: visible;
 }
 /* boxes: one height, one corner and one left edge for the text, empty or full */
-.is-phone .modal.wa-popup :is(input[type="text"], input[type="search"], input[type="date"], textarea, .wa-chips, .wa-view) {
+.is-phone .modal.wa-popup :is(input[type="text"], input[type="search"], input[type="date"], input[type="time"], textarea, .wa-chips, .wa-view) {
 	box-sizing: border-box;
 	min-height: var(--wa-box);
 	border-radius: calc(var(--wa-box) / 2);
 	font-size: var(--font-ui-small);
 }
-.is-phone .modal.wa-popup :is(input[type="text"], input[type="date"]) {
+.is-phone .modal.wa-popup :is(input[type="text"], input[type="date"], input[type="time"]) {
 	padding-inline: var(--wa-edge);
 }
 .is-phone .modal.wa-popup :is(textarea, .wa-view) {
@@ -2289,14 +2295,14 @@ body.wa-dragging * {
 	font-size: calc(var(--font-ui-medium) + 2px);
 }
 .is-phone .modal.wa-popup .wa-quick-line .wa-ic { inset-inline-start: var(--wa-edge); }
-.is-phone .modal.wa-popup input[type="date"] {
+.is-phone .modal.wa-popup :is(input[type="date"], input[type="time"]) {
 	display: flex;
 	align-items: center;
 	-webkit-appearance: none;
 	appearance: none;
 	text-align: start;
 }
-.is-phone .modal.wa-popup input[type="date"]::-webkit-date-and-time-value {
+.is-phone .modal.wa-popup input:is([type="date"], [type="time"])::-webkit-date-and-time-value {
 	margin: 0;
 	text-align: start;
 }
@@ -2318,6 +2324,10 @@ body.wa-dragging * {
 	color: var(--text-faint);
 	font-size: var(--font-ui-small);
 	pointer-events: none;
+}
+.is-phone .modal.wa-popup button.wa-add-time {
+	min-height: 34px;
+	padding-inline: var(--wa-edge);
 }
 /* rows made for a mouse get the height of a finger */
 .is-phone .modal.wa-popup :is(.wa-review-row .wa-row, .wa-part-head, .wa-tagrow .wa-row, .wa-rows > li) > button:not(.wa-rowbtn, .wa-link) {

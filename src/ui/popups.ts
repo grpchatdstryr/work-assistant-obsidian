@@ -62,6 +62,7 @@ export class QuickAddPopup extends Popup {
 		const ul = h.createEl('ul');
 		for (const [k, v] of [
 			['Date', 'fri · tmr · dec 24 · in 3d · next week'],
+			['Time', 'after a date: fri 3pm · dec 24 at 15:00'],
 			['Tag', '#tag, or a tag you already have after a comma'],
 			['Person', '@name'],
 			['Priority', 'high or ! · medium · low'],

@@ -72,7 +72,7 @@ The sink is dry.
 
 The plugin changes only the lines it has to. Properties and text it doesn't know stay exactly as you wrote them.
 
-**Times** (`created`, `updated`, `doneAt`, `archivedAt`) are Date & time properties, and `due` is a Date. The Work Assistant app adds a time zone to its times, which Obsidian doesn't take. Cards from the app, or from an older version of this plugin, get a button on the board that updates them. It keeps the old properties in `backup/` first. The app reads both kinds.
+**Times** (`created`, `updated`, `doneAt`, `archivedAt`) are Date & time properties. `due` is a Date, or a date with a time when something is due at a certain hour: `2026-12-24T15:00`. The Work Assistant app adds a time zone to its times, which Obsidian doesn't take. Cards from the app, or from an older version of this plugin, get a button on the board that updates them. It keeps the old properties in `backup/` first. The app reads both kinds.
 
 **Too many tags in your tag list?** With [Notebook Navigator](https://github.com/johansan/notebook-navigator), put `/Work Assistant` in its "Hide folders" setting. The boards still work, and their tags and untagged notes leave the list.
 

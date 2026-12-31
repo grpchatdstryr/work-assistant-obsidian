@@ -214,12 +214,12 @@ export abstract class Popup extends Modal {
 	}
 }
 let ids = 0;
-/** A date box. An iPhone shows an empty one as a blank pill, so on a phone it says what it is for. Call the result after setting the date yourself. */
-export function dateBox(parent: HTMLElement, value = '', attr: Record<string, string> = {}): { input: HTMLInputElement; sync: () => void } {
+/** A box for a date or a time. An iPhone shows an empty one as a blank pill, so on a phone it says what it is for. Call sync after setting it yourself. */
+export function dateBox(parent: HTMLElement, value = '', attr: Record<string, string> = {}, type: 'date' | 'time' = 'date'): { input: HTMLInputElement; sync: () => void } {
 	const w = parent.createSpan({ cls: 'wa-date-box' });
-	const input = w.createEl('input', { type: 'date', value, attr });
-	const h = w.createSpan({ cls: 'wa-date-hint', text: 'Pick a date', attr: { 'aria-hidden': 'true' } });
-	icon(h, 'calendar');
+	const input = w.createEl('input', { type, value, attr });
+	const h = w.createSpan({ cls: 'wa-date-hint', text: `Pick a ${type}`, attr: { 'aria-hidden': 'true' } });
+	icon(h, type === 'date' ? 'calendar' : 'clock');
 	const sync = () => w.toggleClass('is-empty', !input.value);
 	input.addEventListener('input', sync);
 	input.addEventListener('change', sync);

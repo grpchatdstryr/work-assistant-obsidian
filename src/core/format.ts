@@ -2,7 +2,7 @@
    only the lines that changed are touched. Every other line, any property the plugin doesn't know, comments and the
    order of things stay exactly as they were. So a card is also a normal note you can write in. */
 import type { BoardData, CardData, Parked, SavedSearch, SectionKey, Status, TagStyle } from './types';
-import { isoD, isoToMs, msToIso, pd } from './dates';
+import { isoD, isoToMs, msToIso, pd, readDue } from './dates';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const COLUMNS: Status[] = ['backlog', 'ready', 'progress', 'blocked', 'review', 'done'];
@@ -406,8 +406,7 @@ export function parseCard(raw: string, fallback: string): { id: string; card: Ca
 		const v = f[k];
 		if (Array.isArray(v) && v.length === 1 && Array.isArray(v[0])) card[k] = `[[${v[0].map(text).join(', ')}]]`;
 	}
-	const due = f.due instanceof Date ? f.due.toISOString().slice(0, 10) : text(f.due).slice(0, 10);
-	card.due = pd(due) ? due : '';
+	card.due = readDue(f.due);
 	card.tags = [...new Set(list(f.tags).map(t => t.replace(/^#/, '').toLowerCase()))];
 	card.people = list(f.people);
 	card.staleMark = f.staleMark === true;

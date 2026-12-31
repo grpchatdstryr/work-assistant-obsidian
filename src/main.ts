@@ -3,7 +3,7 @@ import type { Menu } from 'obsidian';
 import type { Board, Card } from './core/types';
 import { yaml } from './core/format';
 import { AGENTS_MD } from './core/aifiles';
-import { isoD, today0 } from './core/dates';
+import { dueEnd, dueTime, isoD, today0 } from './core/dates';
 import { Store } from './store';
 import { Actions } from './actions';
 import type { Settings } from './settings';
@@ -27,7 +27,8 @@ import { GuidePopup, KeysPopup } from './ui/help';
 import { cardMenu, columnMenu } from './ui/menus';
 import { ZOOM } from './ui/timeline';
 
-/** The times on a card. The due date is a plain date, which Obsidian sees by itself. */
+/** The times on a card. `due` is not one of them: it is a plain date on most cards and a date and time on some. Obsidian sees
+    which one by itself. Told that it is always a date and time, it would show midnight on every plain date. */
 const TIME_PROPS = ['created', 'updated', 'doneAt', 'archivedAt'];
 interface TypeManager {
 	/** Its name until 1.10. */
@@ -111,9 +112,18 @@ export default class WorkAssistantPlugin extends Plugin {
 		await this.store.scan();
 		this.register(this.store.onChange(() => this.dailySoon()));
 		if (this.settings.aiFiles) await this.setAiFiles(true).catch(e => toast(`Could not write the files for AI helpers: ${say(e)}`));
+		let seen = Date.now();
 		const tick = () => {
 			const d = isoD(today0());
-			if (d === this.day) return;
+			if (d === this.day) {
+				/* a card with a time turns red when that time passes */
+				const now = Date.now();
+				const late = [...this.store.cards.values()].some(t => dueTime(t.due) && t.status !== 'done' && (dueEnd(t.due) ?? 0) > seen && (dueEnd(t.due) ?? 0) <= now);
+				seen = now;
+				if (late) this.redraw();
+				return;
+			}
+			seen = Date.now();
 			this.day = d;
 			void this.store.rollTomorrow().catch(() => {});
 			this.redraw();

@@ -51,7 +51,7 @@ export async function parity({ wa, core, fresh, ok, eq }) {
 	await store.addPerson(bid, { name: 'Mike Jones', role: 'boss: ops', notes: 'likes short\n\nupdates' });
 	await store.addNote(bid, 'a thought');
 	const data = {
-		title: 'Fix: the “VPN” #2', status: 'progress', high: true, tags: ['work', 'a,b'], people: ['mike-jones'], due: '2026-12-24', summary: '123', why: 'so: it works', goal: 'text\n\n- [ ] one\n- [x] two', handoff: '- **owner:** worker',
+		title: 'Fix: the “VPN” #2', status: 'progress', high: true, tags: ['work', 'a,b'], people: ['mike-jones'], due: '2026-12-24T15:00', summary: '123', why: 'so: it works', goal: 'text\n\n- [ ] one\n- [x] two', handoff: '- **owner:** worker',
 		done: 'it works', review: 'ok', next: '- dash', energy: 'easy', later: false, blockers: '', trail: '- 2026-12-08 16:20, assigner: ask changed',
 	};
 	const a = await store.addCard(bid, data);

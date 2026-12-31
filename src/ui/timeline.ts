@@ -3,7 +3,7 @@ import { Menu, setTooltip } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
 import { PRW, isLater, isMed, isOverdue, prio } from '../core/cards';
-import { MON, WD, addD, ddiff, fmtD, fmtDate, pd, today0 } from '../core/dates';
+import { MON, WD, addD, ddiff, fmtDate, fmtDue, pd, today0 } from '../core/dates';
 import { hint, segment } from './kit';
 
 export const ZOOM: [number, string, string][] = [
@@ -75,7 +75,7 @@ export function drawTimeline(plugin: WorkAssistantPlugin, el: HTMLElement, b: Bo
 		const od = isOverdue(t);
 		const cls = `wa-dot${t.high ? ' is-high' : isMed(t) ? ' is-med' : ''}${od ? ' is-over' : ''}${t.status === 'done' ? ' is-done' : ''}${isLater(t) ? ' is-later' : ''}${today.has(t.id) ? ' is-today' : ''}`;
 		const dot = area.createEl('button', { cls, attr: { type: 'button', 'data-id': t.id } });
-		const tip = `${t.title}, due ${fmtD(t.due)}${od ? ', overdue' : ''}${t.status === 'done' ? ', done' : ''}${today.has(t.id) ? ', on today' : ''}`;
+		const tip = `${t.title}, due ${fmtDue(t.due)}${od ? ', overdue' : ''}${t.status === 'done' ? ', done' : ''}${today.has(t.id) ? ', on today' : ''}`;
 		dot.setAttribute('aria-label', tip);
 		hint(dot, tip);
 		dot.addEventListener('click', () => !plugin.drag.quiet && plugin.openCard(t.id));

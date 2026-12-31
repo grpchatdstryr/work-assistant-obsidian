@@ -3,7 +3,7 @@ import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
 import { colIndex, colName } from '../core/types';
 import { PRW, isMed, isOverdue, isStale, prio } from '../core/cards';
-import { DAY, addD, ago, fmtD, fmtDate, pd, today0, weekStart } from '../core/dates';
+import { DAY, addD, ago, dueEnd, fmtDate, fmtDue, pd, today0, weekStart } from '../core/dates';
 import { Popup, button, dateBox, icon, toast } from './kit';
 import { parkedToCard, tossParked } from './popups';
 import { plain } from './text';
@@ -49,7 +49,7 @@ export class ReviewPopup extends Popup {
 		const today = store.todayIds(b);
 		const pick = ts
 			.filter(t => t.status !== 'done' && !today.includes(t.id))
-			.sort((x, y) => PRW[prio(y)] - PRW[prio(x)] || (pd(x.due)?.getTime() ?? 9e15) - (pd(y.due)?.getTime() ?? 9e15) || colIndex(y.status) - colIndex(x.status))
+			.sort((x, y) => PRW[prio(y)] - PRW[prio(x)] || (dueEnd(x.due) ?? 9e15) - (dueEnd(y.due) ?? 9e15) || colIndex(y.status) - colIndex(x.status))
 			.slice(0, CAP);
 
 		el.createEl('p', { cls: 'wa-dim', text: `Sweep the week in five minutes, start Monday clean. Last review: ${b.lastReview ? `${fmtDate(new Date(b.lastReview))} (${ago(b.lastReview)})` : 'never'}` });
@@ -108,7 +108,7 @@ export class ReviewPopup extends Popup {
 			go(h, 'Archive all', () => act.archiveMany(old, 'done cards')),
 		);
 		part('Overdue', late.length, '', s =>
-			rows(s, late, t => `was due ${fmtD(t.due)}`, (t, a) => {
+			rows(s, late, t => `was due ${fmtDue(t.due)}`, (t, a) => {
 				go(a, '+1 day', () => act.due(t.id, addD(today0(), 1)));
 				go(a, 'Next Mon', () => act.due(t.id, addD(today0(), (8 - today0().getDay()) % 7 || 7)));
 				const { input: i } = dateBox(a, '', { 'aria-label': `A new date for ${t.title}` });
@@ -148,7 +148,7 @@ export class ReviewPopup extends Popup {
 				const c = l.createEl('input', { type: 'checkbox' });
 				c.checked = this.picked.has(t.id);
 				l.createSpan({ text: t.title });
-				l.createEl('small', { text: colName(t.status) + (pd(t.due) ? ` · due ${fmtD(t.due)}` : '') });
+				l.createEl('small', { text: colName(t.status) + (pd(t.due) ? ` · due ${fmtDue(t.due)}` : '') });
 				c.addEventListener('change', () => {
 					if (!c.checked) this.picked.delete(t.id);
 					else if (this.picked.size >= 3) toast('3 is enough for one day.');
