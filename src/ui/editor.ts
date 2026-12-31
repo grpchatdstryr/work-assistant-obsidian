@@ -8,7 +8,7 @@ import { emptyCard } from '../core/format';
 import { cardAsText, createdDay, findPerson, hasDone, isArchived, isLow, isMed, isTmr, tmrDay, toggleBox, took, trailOf } from '../core/cards';
 import { fmtD, fmtFull, pd } from '../core/dates';
 import { LINK_KEYS, peopleIn, withNamed } from '../core/links';
-import { Popup, button, copy, copyId, grow, icon, say, toast } from './kit';
+import { Popup, button, copy, copyId, dateBox, grow, icon, say, toast } from './kit';
 import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, parts, plain, renderLine, renderMarkdown } from './text';
 import { ChipField, suggestTags, tagPill } from './tags';
 
@@ -165,7 +165,7 @@ export class CardEditor extends Popup {
 		const two = el.createDiv({ cls: 'wa-two' });
 		const dw = this.field(two, 'Due');
 		const dr = dw.createDiv({ cls: 'wa-due-row' });
-		const due = dr.createEl('input', { type: 'date', value: this.vals.due });
+		const { input: due, sync: syncDue } = dateBox(dr, this.vals.due);
 		due.id = dw.dataset.for ?? '';
 		const clear = button(dr, { icon: 'x', kind: 'icon', label: 'Clear the date' });
 		const showClear = () => clear.toggle(!!this.vals.due);
@@ -175,6 +175,7 @@ export class CardEditor extends Popup {
 		});
 		clear.addEventListener('click', () => {
 			due.value = '';
+			syncDue();
 			this.vals.due = '';
 			showClear();
 		});
@@ -224,7 +225,7 @@ export class CardEditor extends Popup {
 		const v = w.createDiv({ cls: 'wa-view is-line', attr: { tabindex: '0', role: 'button', 'aria-label': 'Text with links. Click to edit' } });
 		const show = () => {
 			const b = this.board;
-			const linked = this.vals[key] && (parts(this.plugin, this.vals[key], b).some(p => !('text' in p)) || /https?:\/\//.test(this.vals[key]));
+			const linked = this.vals[key] && (parts(this.plugin, this.vals[key], b).some(p => !('text' in p)) || /(https?|obsidian):\/\//i.test(this.vals[key]));
 			v.toggle(!!linked && i.doc.activeElement !== i);
 			i.toggle(!v.isShown());
 			if (linked) {

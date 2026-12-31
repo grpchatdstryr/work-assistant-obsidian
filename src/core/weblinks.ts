@@ -80,6 +80,19 @@ export function webLink(raw: string): WebLink | null {
 	if (o) return { kind: o[0], badge: APPS[o[0]]?.[0] ?? 'S', name: o[1].slice(0, 60), href: u.href };
 	return { kind: '', badge: '', name: u.hostname.replace(/^www\./, ''), href: u.href };
 }
+/** The vault and note an Obsidian link opens, or null when it does something else. */
+export function obsidianNote(href: string): { vault: string; file: string } | null {
+	const m = /^obsidian:\/\/open\/?\?(.*)$/i.exec(href);
+	if (!m) return null;
+	const q = new URLSearchParams((m[1] ?? '').replace(/\+/g, '%2B'));
+	const file = q.get('file');
+	return file ? { vault: q.get('vault') ?? '', file } : null;
+}
+/** Is a drawn link just its own address, with no name someone gave it? */
+export const isBare = (text: string, href: string): boolean => {
+	const same = (s: string) => decode(s.trim()).replace(/\/$/, '');
+	return !!text.trim() && same(text) === same(href);
+};
 export const URL_RE = /(?:https?|obsidian):\/\/[^\s<>"'`]+/gi;
 /** Drops the period or bracket that belongs to the sentence, not to the link. */
 export const trimUrl = (u: string): string => u.replace(/[.,;:!?)\]}]+$/, '');

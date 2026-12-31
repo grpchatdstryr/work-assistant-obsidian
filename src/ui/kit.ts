@@ -2,6 +2,7 @@
 import { Modal, Notice, Platform, setIcon, setTooltip } from 'obsidian';
 import type { TooltipOptions } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
+import { followKeyboard } from './phone';
 
 export function icon(parent: HTMLElement, name: string, cls = ''): HTMLElement {
 	const s = parent.createSpan({ cls: `wa-ic ${cls}`.trim(), attr: { 'aria-hidden': 'true' } });
@@ -91,6 +92,7 @@ export abstract class Popup extends Modal {
 	protected inner: (() => boolean) | null = null;
 	private sure = false;
 	private ask: HTMLElement | null = null;
+	private unfollow: (() => void) | null = null;
 	protected foot: HTMLElement | null = null;
 	protected mainButton: HTMLButtonElement | null = null;
 
@@ -112,9 +114,12 @@ export abstract class Popup extends Modal {
 	override onOpen(): void {
 		this.plugin.popups.add(this);
 		this.plugin.look(this.modalEl, this.plugin.board);
+		if (Platform.isPhone) this.unfollow = followKeyboard(this.modalEl);
 	}
 	override onClose(): void {
 		this.plugin.popups.delete(this);
+		this.unfollow?.();
+		this.unfollow = null;
 		this.contentEl.empty();
 	}
 	/** Esc, the X and a click outside all come through here. */
@@ -197,6 +202,8 @@ export abstract class Popup extends Modal {
 	protected area(parent: HTMLElement, o: { value?: string; placeholder?: string; rows?: number }): HTMLTextAreaElement {
 		const t = parent.createEl('textarea', { text: o.value ?? '', placeholder: o.placeholder ?? '', attr: { rows: String(o.rows ?? 3), spellcheck: 'true' } });
 		t.value = o.value ?? '';
+		/* createEl only does this for one-line boxes, so on a phone the hint never showed */
+		if (Platform.isPhone) t.placeholder = o.placeholder ?? '';
 		if (parent.dataset.for) t.id = parent.dataset.for;
 		t.addEventListener('input', () => grow(t));
 		return t;
@@ -207,6 +214,18 @@ export abstract class Popup extends Modal {
 	}
 }
 let ids = 0;
+/** A date box. An iPhone shows an empty one as a blank pill, so on a phone it says what it is for. Call the result after setting the date yourself. */
+export function dateBox(parent: HTMLElement, value = '', attr: Record<string, string> = {}): { input: HTMLInputElement; sync: () => void } {
+	const w = parent.createSpan({ cls: 'wa-date-box' });
+	const input = w.createEl('input', { type: 'date', value, attr });
+	const h = w.createSpan({ cls: 'wa-date-hint', text: 'Pick a date', attr: { 'aria-hidden': 'true' } });
+	icon(h, 'calendar');
+	const sync = () => w.toggleClass('is-empty', !input.value);
+	input.addEventListener('input', sync);
+	input.addEventListener('change', sync);
+	sync();
+	return { input, sync };
+}
 /** Text boxes grow with their text, up to about 60% of the window. */
 export function grow(t: HTMLTextAreaElement): void {
 	if (!t.isConnected) return;

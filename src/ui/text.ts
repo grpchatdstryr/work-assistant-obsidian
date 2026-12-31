@@ -1,14 +1,15 @@
 /* Showing a card's text: short lines with links on a card, full markdown in the editor, and the pick list you get
    when you type [[ or @. */
-import { Component, MarkdownRenderer } from 'obsidian';
+import { Component, MarkdownRenderer, Platform } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card, Person } from '../core/types';
 import { colName } from '../core/types';
 import type { Part } from '../core/links';
 import { LINK_KEYS, linkName, linkParts, partName } from '../core/links';
-import { URL_RE, trimUrl, webLink } from '../core/weblinks';
+import { URL_RE, isBare, obsidianNote, trimUrl, webLink } from '../core/weblinks';
 import { boxes, isArchived } from '../core/cards';
 import { BIBLE_ICON, hint, icon } from './kit';
+import { room } from './phone';
 
 export const parts = (plugin: WorkAssistantPlugin, s: string, b: Board): Part[] =>
 	linkParts(
@@ -65,17 +66,64 @@ export function noteChip(plugin: WorkAssistantPlugin, parent: HTMLElement, link:
 	plugin.hoverPreview(a, link);
 	return a;
 }
-function webChip(parent: HTMLElement, raw: string): boolean {
+function webChip(plugin: WorkAssistantPlugin, parent: HTMLElement, raw: string): HTMLElement | null {
 	const w = webLink(raw);
-	if (!w) return false;
+	if (!w) return null;
 	const a = parent.createEl('a', { cls: `wa-chip is-web${w.kind ? ` wa-app-${w.kind}` : ''}`, href: w.href, attr: { rel: 'noopener noreferrer', target: '_blank' } });
 	if (w.badge) a.createSpan({ cls: 'wa-badge', text: w.badge });
 	else icon(a, w.kind === 'bible' ? BIBLE_ICON : w.kind === 'obsidian' ? 'gem' : 'link');
 	a.createSpan({ text: w.name });
 	hint(a, w.href);
-	a.addEventListener('click', stop);
+	a.addEventListener('click', e => {
+		e.stopPropagation();
+		/* a note in this vault opens right here. Another vault goes through Obsidian's own link */
+		const n = w.kind === 'obsidian' ? obsidianNote(w.href) : null;
+		const f = n && (!n.vault || n.vault === plugin.app.vault.getName()) ? plugin.app.metadataCache.getFirstLinkpathDest(n.file.split('#')[0] ?? '', '') : null;
+		if (!n || !f) return;
+		e.preventDefault();
+		openLink(plugin, n.file, '', e);
+	});
 	a.addEventListener('pointerdown', stop);
-	return true;
+	return a;
+}
+/** Opens a link inside the vault: cards and people open here, everything else as a note. */
+function openLink(plugin: WorkAssistantPlugin, link: string, from: string, e: MouseEvent): void {
+	const f = plugin.app.metadataCache.getFirstLinkpathDest(link.split('#')[0] ?? '', from);
+	const what = f ? plugin.store.whatIs(f.path) : null;
+	if (what?.kind === 'card') plugin.openCard(what.id);
+	else if (what?.kind === 'person') plugin.openPerson(what.board, what.id);
+	else plugin.leave(() => void plugin.app.workspace.openLinkText(link, from, e.ctrlKey || e.metaKey));
+}
+/** Text with its addresses as chips. */
+function chipText(plugin: WorkAssistantPlugin, el: HTMLElement, s: string): void {
+	let last = 0;
+	for (const m of s.matchAll(new RegExp(URL_RE.source, 'gi'))) {
+		const u = trimUrl(m[0]);
+		el.appendText(s.slice(last, m.index));
+		if (!webChip(plugin, el, u)) el.appendText(u);
+		last = m.index + u.length;
+	}
+	el.appendText(s.slice(last));
+}
+/** Long addresses in drawn markdown become chips too. Code, links with a name of their own and embeds stay as they are. */
+function chipLinks(plugin: WorkAssistantPlugin, el: HTMLElement): void {
+	const skip = 'code, pre, .internal-embed, .math';
+	el.querySelectorAll<HTMLElement>('a.external-link').forEach(a => {
+		const href = a.getAttribute('href') ?? '';
+		if (a.closest(skip) || a.childElementCount || !isBare(a.textContent ?? '', href)) return;
+		const c = webChip(plugin, el, href);
+		if (c) a.replaceWith(c);
+	});
+	const walk = el.doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+	const texts: Node[] = [];
+	while (walk.nextNode()) texts.push(walk.currentNode);
+	for (const n of texts) {
+		const s = n.nodeValue ?? '';
+		if (!/(https?|obsidian):\/\//i.test(s) || n.parentElement?.closest(`a, ${skip}`)) continue;
+		const box = createSpan();
+		chipText(plugin, box, s);
+		n.parentNode?.replaceChild(box, n);
+	}
 }
 /** One line of card text, with every link as a small chip. */
 export function renderLine(plugin: WorkAssistantPlugin, el: HTMLElement, s: string, b: Board, from: string): void {
@@ -84,27 +132,18 @@ export function renderLine(plugin: WorkAssistantPlugin, el: HTMLElement, s: stri
 		else if ('person' in p) personChip(plugin, el, b, p.person);
 		else if ('note' in p) noteChip(plugin, el, p.note, p.name, from);
 		else if ('gone' in p) el.createSpan({ cls: 'wa-gone', text: p.gone, attr: { 'aria-label': 'This card is not on this board any more' } });
-		else {
-			let last = 0;
-			for (const m of p.text.matchAll(new RegExp(URL_RE.source, 'gi'))) {
-				const u = trimUrl(m[0]);
-				el.appendText(p.text.slice(last, m.index));
-				if (!webChip(el, u)) el.appendText(u);
-				last = m.index + u.length;
-			}
-			el.appendText(p.text.slice(last));
-		}
+		else chipText(plugin, el, p.text);
 	}
 }
 /** Office, bible and Obsidian links from inside a card's notes, as chips on the card. */
-export function linkChips(el: HTMLElement, t: Card): void {
+export function linkChips(plugin: WorkAssistantPlugin, el: HTMLElement, t: Card): void {
 	const seen = new Set<string>();
 	for (const k of ['goal', 'done', 'review'] as const)
 		for (const m of t[k].matchAll(new RegExp(URL_RE.source, 'gi'))) {
 			const w = webLink(trimUrl(m[0]));
 			if (w?.kind && seen.size < 4 && !seen.has(w.href)) {
 				seen.add(w.href);
-				webChip(el, w.href);
+				webChip(plugin, el, w.href);
 			}
 		}
 }
@@ -138,17 +177,14 @@ export async function renderMarkdown(
 	el.append(...Array.from(box.childNodes));
 	el.querySelectorAll<HTMLElement>('a.internal-link').forEach(a => {
 		const href = a.dataset.href ?? a.getAttribute('href') ?? '';
-		const f = plugin.app.metadataCache.getFirstLinkpathDest(href.split('#')[0] ?? '', from);
-		const what = f ? plugin.store.whatIs(f.path) : null;
 		a.addEventListener('click', e => {
 			e.preventDefault();
 			e.stopPropagation();
-			if (what?.kind === 'card') plugin.openCard(what.id);
-			else if (what?.kind === 'person') plugin.openPerson(what.board, what.id);
-			else plugin.leave(() => void plugin.app.workspace.openLinkText(href, from, e.ctrlKey || e.metaKey));
+			openLink(plugin, href, from, e);
 		});
 		plugin.hoverPreview(a, href);
 	});
+	chipLinks(plugin, el);
 	el.querySelectorAll<HTMLInputElement>('input.task-list-item-checkbox').forEach((c, n) => {
 		c.disabled = !onBox;
 		c.addEventListener('click', e => {
@@ -326,6 +362,15 @@ export class LinkPicker {
 		const y = r.top + Math.min(caretTop(box, this.from), r.height);
 		const w = Math.min(380, box.win.innerWidth - 16);
 		const left = Math.max(8, Math.min(r.left, box.win.innerWidth - w - 8));
+		if (Platform.isPhone) {
+			/* the keyboard takes half the screen: use the bigger free side, and scroll the rest of the list */
+			const see = room(box.win, box.win.innerHeight);
+			const under = see.end - y - 12;
+			const over = y - see.top - 76;
+			el.setCssProps({ '--wa-w': `${w}px`, '--wa-max': `${Math.max(96, under, over)}px` });
+			el.setCssProps({ '--wa-x': `${left}px`, '--wa-y': `${under >= over ? y + 4 : Math.max(8, y - el.offsetHeight - 26)}px` });
+			return;
+		}
 		const below = y + el.offsetHeight + 8 < box.win.innerHeight;
 		el.setCssProps({ '--wa-x': `${left}px`, '--wa-y': `${below ? y + 4 : Math.max(8, y - el.offsetHeight - 26)}px`, '--wa-w': `${w}px` });
 	}

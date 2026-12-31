@@ -68,7 +68,7 @@ export function drawCard(plugin: WorkAssistantPlugin, t: Card, b: Board, today: 
 		renderLine(plugin, p, t.blockers, b, t.path);
 	}
 	const chips = el.createDiv({ cls: 'wa-pills' });
-	linkChips(chips, t);
+	linkChips(plugin, chips, t);
 	if (!chips.childElementCount) chips.remove();
 	if (t.tags.length || t.people.length) {
 		const m = el.createDiv({ cls: 'wa-pills' });

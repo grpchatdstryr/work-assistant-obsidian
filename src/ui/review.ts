@@ -4,7 +4,7 @@ import type { Board, Card } from '../core/types';
 import { colIndex, colName } from '../core/types';
 import { PRW, isMed, isOverdue, isStale, prio } from '../core/cards';
 import { DAY, addD, ago, fmtD, fmtDate, pd, today0, weekStart } from '../core/dates';
-import { Popup, button, icon, toast } from './kit';
+import { Popup, button, dateBox, icon, toast } from './kit';
 import { parkedToCard, tossParked } from './popups';
 import { plain } from './text';
 
@@ -111,7 +111,7 @@ export class ReviewPopup extends Popup {
 			rows(s, late, t => `was due ${fmtD(t.due)}`, (t, a) => {
 				go(a, '+1 day', () => act.due(t.id, addD(today0(), 1)));
 				go(a, 'Next Mon', () => act.due(t.id, addD(today0(), (8 - today0().getDay()) % 7 || 7)));
-				const i = a.createEl('input', { type: 'date', attr: { 'aria-label': `A new date for ${t.title}` } });
+				const { input: i } = dateBox(a, '', { 'aria-label': `A new date for ${t.title}` });
 				i.addEventListener('change', () => pd(i.value) && void act.due(t.id, pd(i.value)));
 				go(a, 'Clear date', () => act.due(t.id, null));
 				go(a, 'Archive', () => act.archive(t.id));

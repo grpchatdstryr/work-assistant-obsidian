@@ -6,6 +6,8 @@ export * as links from '../src/core/links';
 export * as reports from '../src/core/reports';
 export * as dates from '../src/core/dates';
 export * as block from '../src/core/block';
+export * as weblinks from '../src/core/weblinks';
+export * as keyboard from '../src/core/keyboard';
 export { Store } from '../src/store';
 export { makeWelcome } from '../src/welcome';
 export { Vault, TFile, TFolder, makeApp } from './fake/vault';

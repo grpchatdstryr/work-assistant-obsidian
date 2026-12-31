@@ -2192,6 +2192,142 @@ body.wa-dragging * {
 	.wa-popup .wa-popup-body { padding: 4px 16px 16px; }
 	.wa-popup .wa-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
+/* ---------------- phones: every popup is one sheet at the bottom, with the same edges, title spot and boxes.
+   src/ui/phone.ts sets --wa-kb (how much the keyboard covers), --wa-vt and --wa-room, and the classes is-typing and is-tight. */
+.wa-date-box { display: contents; }
+.wa-date-box .wa-date-hint { display: none; }
+.is-phone .modal.wa-popup {
+	--wa-edge: 16px;
+	--wa-box: 44px;
+	--wa-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), 12px);
+	--wa-low: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+	align-self: auto;
+	width: 660px;
+	min-width: 0;
+	max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+	height: auto;
+	min-height: 0;
+	max-height: calc(100% - var(--wa-top) - var(--wa-vt, 0px) - var(--wa-kb, 0px));
+	margin: auto auto var(--wa-kb, 0px);
+	padding: 0;
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+/* Obsidian's round X is 43px wide, 12px from the top and 16px from the side. The title row leaves that corner free */
+.is-phone .modal.wa-popup .modal-header {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: flex-start;
+	min-height: 64px;
+	padding: 12px 72px 8px var(--wa-edge);
+}
+.is-phone .modal.wa-popup .modal-title {
+	flex: 1;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	width: auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+.is-phone .modal.wa-popup .wa-popup-body {
+	padding: 4px var(--wa-edge) 16px;
+}
+.is-phone .modal.wa-popup .wa-popup-body:last-child {
+	padding-bottom: max(16px, var(--wa-low));
+}
+.is-phone .modal.wa-popup .wa-foot {
+	padding: 10px var(--wa-edge) max(10px, var(--wa-low));
+}
+.is-phone .modal.wa-popup.is-typing .wa-foot { padding-bottom: 10px; }
+.is-phone .modal.wa-popup.is-typing .wa-popup-body:last-child { padding-bottom: 16px; }
+/* an iPhone floats its own round X (it hides the keyboard) over this corner. Our buttons stay left of it */
+.is-phone.is-ios .modal.wa-popup.is-typing .wa-foot { padding-inline-end: 64px; }
+.is-phone.is-ios .modal.wa-popup.is-typing .wa-popup-body:last-child { padding-bottom: 60px; }
+/* hardly any room left, like a phone on its side with the keyboard up: the whole sheet scrolls, not a sliver of it */
+.is-phone .modal.wa-popup.is-tight { overflow: hidden auto; }
+.is-phone .modal.wa-popup.is-tight .wa-popup-body {
+	flex: none;
+	overflow: visible;
+}
+/* boxes: one height, one corner and one left edge for the text, empty or full */
+.is-phone .modal.wa-popup :is(input[type="text"], input[type="search"], input[type="date"], textarea, .wa-chips, .wa-view) {
+	box-sizing: border-box;
+	min-height: var(--wa-box);
+	border-radius: calc(var(--wa-box) / 2);
+	font-size: var(--font-ui-small);
+}
+.is-phone .modal.wa-popup :is(input[type="text"], input[type="date"]) {
+	padding-inline: var(--wa-edge);
+}
+.is-phone .modal.wa-popup :is(textarea, .wa-view) {
+	padding: 11px var(--wa-edge);
+	line-height: 1.5;
+}
+.is-phone .modal.wa-popup textarea {
+	max-height: max(110px, calc(var(--wa-room, 100vh) - 230px));
+}
+.is-phone .modal.wa-popup .wa-view.is-line {
+	padding-block: 9px;
+}
+.is-phone .modal.wa-popup .wa-chips {
+	padding: 6px var(--wa-edge);
+}
+.is-phone .modal.wa-popup .wa-chips input[type="text"] {
+	min-height: 0;
+	padding: 0;
+	border-radius: 0;
+}
+.is-phone .modal.wa-popup .wa-title input[type="text"] {
+	font-size: calc(var(--font-ui-medium) + 2px);
+}
+.is-phone .modal.wa-popup .wa-quick-line input[type="text"] {
+	padding-inline-start: 42px;
+	font-size: calc(var(--font-ui-medium) + 2px);
+}
+.is-phone .modal.wa-popup .wa-quick-line .wa-ic { inset-inline-start: var(--wa-edge); }
+.is-phone .modal.wa-popup input[type="date"] {
+	display: flex;
+	align-items: center;
+	-webkit-appearance: none;
+	appearance: none;
+	text-align: start;
+}
+.is-phone .modal.wa-popup input[type="date"]::-webkit-date-and-time-value {
+	margin: 0;
+	text-align: start;
+}
+.is-phone .modal.wa-popup .wa-date-box {
+	position: relative;
+	display: block;
+	flex: 1 1 150px;
+	min-width: 0;
+}
+.is-phone .modal.wa-popup .wa-date-box input { width: 100%; }
+.is-phone.is-ios .modal.wa-popup .wa-date-box.is-empty input:not(:focus) { color: transparent; }
+.is-phone.is-ios .modal.wa-popup .wa-date-box.is-empty input:not(:focus) + .wa-date-hint {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding-inline: var(--wa-edge);
+	color: var(--text-faint);
+	font-size: var(--font-ui-small);
+	pointer-events: none;
+}
+/* rows made for a mouse get the height of a finger */
+.is-phone .modal.wa-popup :is(.wa-review-row .wa-row, .wa-part-head, .wa-tagrow .wa-row, .wa-rows > li) > button:not(.wa-rowbtn, .wa-link) {
+	height: 34px;
+}
+.is-phone .modal.wa-popup .wa-keys { grid-template-columns: minmax(0, 1fr); }
+.is-phone .wa-pick .suggestion {
+	max-height: var(--wa-max, 50vh);
+	overflow-y: auto;
+}
 @media (prefers-reduced-motion: reduce) {
 	.wa *,
 	.wa *::before {

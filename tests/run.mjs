@@ -15,7 +15,7 @@ const out = join(mkdtempSync(join(tmpdir(), 'wa-test-')), 'core.mjs');
 await build({ entryPoints: [join(here, 'core.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', alias: { obsidian: join(here, 'fake/vault.ts') } });
 globalThis.window = globalThis;
 const core = await import(pathToFileURL(out).href);
-const { format, quickadd, cards, links, reports, dates, block, Store, Vault, makeApp, makeWelcome } = core;
+const { format, quickadd, cards, links, reports, dates, block, weblinks, keyboard, Store, Vault, makeApp, makeWelcome } = core;
 format.yaml.parse = s => parse(s, { logLevel: 'silent' });
 
 let pass = 0;
@@ -28,6 +28,30 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 for (const [text, now, want, keep] of cases) {
 	const r = quickadd.parseQuickAdd(text, { now, tags, keep, people: [{ id: 'mike-jones', name: 'Mike Jones' }] });
 	for (const k of Object.keys(want)) eq(r[k], want[k], `quick add "${text}": ${k}`);
+}
+
+/* ---------------- phone: where the keyboard is, in points on an iPhone (852 tall, keyboard from 533 down) */
+{
+	const at = o => keyboard.roomNow({ bottom: 852, screen: 852, view: null, keyboard: 0, ...o });
+	eq(at({}), { cover: 0, end: 852, top: 0, open: false }, 'keyboard closed');
+	eq(at({ view: { top: 0, height: 533 } }), { cover: 319, end: 533, top: 0, open: true }, 'keyboard over the popup');
+	eq(at({ keyboard: 319 }), { cover: 319, end: 533, top: 0, open: true }, "only Obsidian's number says so");
+	eq(at({ bottom: 533, view: { top: 0, height: 533 }, keyboard: 319 }), { cover: 0, end: 533, top: 0, open: true }, 'already made room, so not counted twice');
+	eq(at({ view: { top: 100, height: 533 } }), { cover: 219, end: 633, top: 100, open: true }, 'screen scrolled down behind the keyboard');
+	eq(at({ bottom: 800, view: { top: 0, height: 800 } }), { cover: 0, end: 800, top: 0, open: false }, 'a system bar is not a keyboard');
+	eq(at({ bottom: 393, screen: 393, view: { top: 0, height: 190 } }), { cover: 203, end: 190, top: 0, open: true }, 'phone on its side');
+}
+
+/* ---------------- links in notes */
+{
+	const { obsidianNote, isBare, webLink } = weblinks;
+	const u = 'obsidian://open?vault=General%20Vault&file=Food%2FEasy%20Fried%20Rice';
+	eq(obsidianNote(u), { vault: 'General Vault', file: 'Food/Easy Fried Rice' }, 'obsidian link: vault and note');
+	eq(obsidianNote('obsidian://open?file=a+b')?.file, 'a+b', 'a plus in a note name stays a plus');
+	for (const x of ['obsidian://new?file=x', 'obsidian://open?vault=x', 'https://a.com/open?file=x']) eq(obsidianNote(x), null, `not a link to a note: ${x}`);
+	eq(webLink(u)?.name, 'Easy Fried Rice', 'obsidian link: name on the chip');
+	ok(isBare('https://a.com', 'https://a.com/') && isBare(u, u) && isBare(decodeURIComponent(u), u), 'an address on its own is bare');
+	ok(!isBare('My recipe', u) && !isBare('', u), 'a link you named keeps its name');
 }
 
 /* ---------------- files: only the lines that changed may change */
