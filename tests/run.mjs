@@ -15,7 +15,7 @@ const out = join(mkdtempSync(join(tmpdir(), 'wa-test-')), 'core.mjs');
 await build({ entryPoints: [join(here, 'core.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', alias: { obsidian: join(here, 'fake/vault.ts') } });
 globalThis.window = globalThis;
 const core = await import(pathToFileURL(out).href);
-const { format, quickadd, cards, links, reports, dates, block, weblinks, keyboard, Store, Vault, makeApp, makeWelcome } = core;
+const { format, quickadd, cards, links, reports, dates, block, weblinks, keyboard, typing, Store, Vault, makeApp, makeWelcome } = core;
 format.yaml.parse = s => parse(s, { logLevel: 'silent' });
 
 let pass = 0;
@@ -53,7 +53,7 @@ for (const [text, now, want, keep] of cases) {
 	]) eq(readDue(raw), want, `reads due ${raw}`);
 	const z = new Date(Date.UTC(2026, 11, 28, 20, 0));
 	eq(readDue('2026-12-28T15:00:00-05:00'), `${isoD(z)}T${dates.p2(z.getHours())}:${dates.p2(z.getMinutes())}`, 'a time zone becomes local time');
-	eq([fmtDue('2026-12-28'), fmtDue('2026-12-28T15:00'), fmtDue('2026-12-28T00:05'), fmtDue('2026-12-28T12:00'), fmtDue('')], ['Dec 28', 'Dec 28, 3:00 PM', 'Dec 28, 12:05 AM', 'Dec 28, 12:00 PM', ''], 'how it is shown');
+	eq([fmtDue('2026-12-28'), fmtDue('2026-12-28T15:00'), fmtDue('2026-12-28T00:05'), fmtDue('2026-12-28T12:00'), fmtDue('')], ['Dec 28', 'Dec 28, 3 PM', 'Dec 28, 12:05 AM', 'Dec 28, 12 PM', ''], 'how it is shown');
 	eq([isoD(pd('2026-12-28T23:59')), isoD(pd('2026-12-28')), dueTime('2026-12-28')], ['2026-12-28', '2026-12-28', ''], 'the day never moves');
 	eq([dueEnd('2026-12-28'), dueEnd('2026-12-28T15:00'), dueEnd('')], [new Date(2026, 11, 29).getTime(), new Date(2026, 11, 28, 15).getTime(), null], 'when it is late');
 	const t = (due, x = {}) => ({ id: due, status: 'ready', due, rank: 1, tags: [], ...x });
@@ -64,13 +64,43 @@ for (const [text, now, want, keep] of cases) {
 	/* quick add. Wednesday Dec 16 2026 */
 	const W = new Date(2026, 11, 16);
 	for (const [text, title, due] of [
-		['call mom fri 3pm', 'call mom', '2026-12-18T15:00'], ['call mom fri at 3pm', 'call mom', '2026-12-18T15:00'], ['call mom fri 3:30 pm', 'call mom', '2026-12-18T15:30'], ['call mom, fri @ 3pm', 'call mom', '2026-12-18T15:00'],
+		['call mom fri 3pm', 'call mom', '2026-12-18T15:00'], ['call mom fri at 3pm', 'call mom', '2026-12-18T15:00'], ['call mom fri 3:30 pm', 'call mom', '2026-12-18T15:30'], ['call mom, 3pm fri', 'call mom', '2026-12-18T15:00'],
 		['pay rent tmr 15:00, bug', 'pay rent', '2026-12-17T15:00'], ['gift by dec 24 at 9am', 'gift', '2026-12-24T09:00'], ['trip 24 dec 2026 at 3 pm', 'trip', '2026-12-24T15:00'], ['x, sun 12am', 'x', '2026-12-20T00:00'],
 		['x fri 12pm', 'x', '2026-12-18T12:00'], ['call at 3pm', 'call at 3pm', ''], ['call fri at 3', 'call fri at 3', ''], ['x fri 13pm', 'x fri 13pm', ''], ['x fri 24:00', 'x fri 24:00', ''], ['fri 3pm', 'fri 3pm', ''], ['fix vpn fri', 'fix vpn', '2026-12-18'],
 	]) {
 		const r = quickadd.parseQuickAdd(text, { now: W, tags: ['bug'] });
 		eq([r.title, r.due], [title, due], `quick add "${text}"`);
 	}
+}
+
+/* a new day keeps the time, a time alone keeps the day */
+{
+	const W = new Date(2026, 11, 16, 12);
+	const was = '2026-12-28T15:00';
+	eq([['fri', was], ['5pm', was], ['fri 9am', was], ['fri', '2026-12-28'], ['noon', ''], ['9am', ''], ['soon', was]].map(([q, w]) => quickadd.parseDue(q, W, false, w)), ['2026-12-18T15:00', '2026-12-28T17:00', '2026-12-18T09:00', '2026-12-18', '2026-12-16T12:00', '2026-12-17T09:00', ''], 'typing a new date in the command palette');
+}
+
+/* ---------------- typing like in a note. | is the cursor, [ and ] around it a selection */
+{
+	const { enter, indent, around, linkOver, sourceAt, CHIP } = typing;
+	const at = s => { const a = s.indexOf('‹'); if (a >= 0) return [s.replace(/[‹›]/g, ''), a, s.indexOf('›') - 1]; const p = s.indexOf('|'); return [s.replace('|', ''), p, p]; };
+	const put = (t, c) => { if (!c) return null; const x = t.slice(0, c.from) + c.text + t.slice(c.to); return c.a === c.z ? `${x.slice(0, c.a)}|${x.slice(c.a)}` : `${x.slice(0, c.a)}‹${x.slice(c.a, c.z)}›${x.slice(c.z)}`; };
+	for (const [was, want] of [
+		['- milk|', '- milk\n- |'], ['- mi|lk', '- mi\n- |lk'], ['\t- [x] milk|\nend', '\t- [x] milk\n\t- [ ] |\nend'], ['9. a|', '9. a\n10. |'], ['* a|', '* a\n* |'], ['a\n- |', 'a\n|'], ['\t- |', '- |'], ['- [ ] |', '|'],
+		['text|', null], ['|- milk', null], ['```\n- a|', null], ['-|', null],
+	]) { const [t, a] = at(was); eq(put(t, enter(t, a)), want, `Enter in ${JSON.stringify(was)}`); }
+	for (const [was, out, want] of [
+		['- a|', false, '\t- a|'], ['\t- a|', true, '- a|'], ['- ‹a\n- b›', false, '\t- ‹a\n\t- b›'], ['    - a|', true, '- a|'], ['- a|', true, '- a|'], ['text|', false, null],
+	]) { const [t, a, z] = at(was); eq(put(t, indent(t, a, z, out)), want, `Tab in ${JSON.stringify(was)}`); }
+	eq(['*', '[', '(', 'x'].map(k => put('say word', around('say word', 4, 8, k))), ['say *‹word›*', 'say [‹word›]', 'say (‹word›)', null], 'a mark over selected words goes around them');
+	eq(put('see this now', linkOver('see this now', 4, 8, ' https://a.com/x(1) ')), 'see [this](https://a.com/x%281%29)| now', 'a link pasted over words');
+	eq([linkOver('see this', 4, 8, 'plain text'), linkOver('a', 1, 1, 'https://a.com'), linkOver('https://b.com', 0, 13, 'https://a.com')], [null, null, null], 'anything else pastes as usual');
+	const src = '### Plan\n- buy **milk** and [[eggs|Eggs]] now\n- [ ] see [the site](https://a.com/x) or https://b.com/long today\n\nLast *line* here';
+	for (const [before, next] of [
+		['Pl', 'an\n'], ['Plan buy mi', 'lk**'], ['Plan buy milk and Eg', 'gs]]'], ['Plan buy milk and Eggs no', 'w\n'], ['Plan\nbuy milk and Eggs now\nsee the si', 'te]('], [`Planbuy milk and Eggs now see the site or ${CHIP} to`, 'day'],
+		[`Plan buy milk and Eggs now see the site or ${CHIP} today Last li`, 'ne*'], ['Plan buy milk and Another title now see', ' [the'],
+	]) ok(src.slice(sourceAt(src, before)).startsWith(next), `a click after "${before}" lands before "${next}", not "${src.slice(sourceAt(src, before)).slice(0, 12)}"`);
+	eq([sourceAt('- a', ''), sourceAt('', ''), sourceAt('abc', 'zzz')], [2, 0, 0], 'clicks before the first letter');
 }
 
 /* ---------------- links in notes */

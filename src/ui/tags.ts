@@ -4,15 +4,34 @@ import type { Board } from '../core/types';
 import { icon } from './kit';
 
 export const TAG_COLORS = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'mint', 'teal', 'sky', 'blue', 'indigo', 'purple', 'plum', 'pink', 'brown', 'gray'];
+/** A tag's look from Notebook Navigator. navigator.ts fills this in when that plugin is there. */
+export interface NavLook {
+	color: string;
+	back: string;
+	icon: string;
+}
+export const tagLook: { from: (tag: string) => NavLook | null } = { from: () => null };
 export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: () => void): HTMLElement {
 	const st = Object.hasOwn(b.tagStyle, tag) ? b.tagStyle[tag] : undefined;
 	const color = st?.c && TAG_COLORS.includes(st.c) ? ` wa-c-${st.c}` : '';
-	const p = parent.createSpan({ cls: `wa-pill wa-tag${color}` });
-	if (st?.i) icon(p, st.i);
+	const nav = tagLook.from(tag);
+	const p = parent.createSpan({ cls: `wa-pill wa-tag${nav ? ` is-nav${nav.color ? ' has-c' : ''}${nav.back ? ' has-b' : ''}` : color}` });
+	if (nav) {
+		p.setCssProps({ '--wa-nc': nav.color || 'inherit', '--wa-nb': nav.back || 'transparent' });
+		if (nav.icon) {
+			const own = nav.icon.replace(/^emoji[-:]/, '');
+			const i = icon(p, own);
+			/* an icon from a pack we don't have stays empty. an emoji is its own picture */
+			if (!i.childElementCount) {
+				if (/\p{Extended_Pictographic}/u.test(own)) i.setText(own);
+				else i.remove();
+			}
+		}
+	} else if (st?.i) icon(p, st.i);
 	p.createSpan({ text: tag });
 	if (onClick) {
 		p.addClass('is-click');
-		setTooltip(p, st?.d ? `${st.d}. Click to change its look` : 'Click to change its color and icon');
+		setTooltip(p, [st?.d, nav ? 'Its color comes from Notebook Navigator' : st?.d ? 'Click to change its look' : 'Click to change its color and icon'].filter(Boolean).join('. '));
 		p.addEventListener('click', e => {
 			e.stopPropagation();
 			onClick();

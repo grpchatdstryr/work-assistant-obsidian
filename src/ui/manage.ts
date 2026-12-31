@@ -5,7 +5,7 @@ import type { Board, TagStyle } from '../core/types';
 import { ICON_WORDS } from '../core/iconwords';
 import { fmtD } from '../core/dates';
 import { Confirm, Popup, button, copy, icon, say, toast } from './kit';
-import { TAG_COLORS, tagPill } from './tags';
+import { TAG_COLORS, tagLook, tagPill } from './tags';
 
 export const LOOKS: [string, string][] = [
 	['', 'Your theme'],
@@ -231,7 +231,7 @@ export class TagsPopup extends Popup {
 		const tags = this.only && all.includes(this.only) ? [this.only] : all;
 		this.titleEl.setText(this.only ? `Tag: ${this.only}` : 'Tags');
 		el.empty();
-		el.createEl('p', { cls: 'wa-dim', text: `Pick a color and an icon${this.only ? '' : ' for each tag'}, and add a short note. Tip: click any tag on a card to get here.` });
+		el.createEl('p', { cls: 'wa-dim', text: `Pick a color and an icon${this.only ? '' : ' for each tag'}, and add a short note. Tip: click any tag on a card to get here.${all.some(g => tagLook.from(g)) ? ' Tags with a look in Notebook Navigator use that one.' : ''}` });
 		if (this.only && all.length > 1)
 			button(el, {
 				text: 'Show all tags',

@@ -10,13 +10,14 @@ export async function parity({ wa, core, fresh, ok, eq }) {
 	const src = readFileSync(join(wa, 'app/js/quickadd.js'), 'utf8');
 	const coreSrc = readFileSync(join(wa, 'app/js/core.js'), 'utf8');
 	const cut = (s, a) => { const i = s.indexOf(a); return i < 0 ? '' : s.slice(i); };
-	void coreSrc;
+	/* its small helpers for a due date with a time, in the versions that have them */
+	const due = cut(coreSrc, 'const dueP=').split('const fmtAt=')[0];
 	const box = { console, Date, pd: s => dates.pd(s), isoD: d => dates.isoD(d), addD: (d, n) => dates.addD(d, n), today0: () => dates.today0() };
 	box.window = box;
 	vm.createContext(box);
 	const end = src.indexOf('/* console test table');
 	const table = cut(src, 'function waQATest()').split('\n').length;
-	vm.runInContext(`${src.slice(0, end)};globalThis.qaParse=qaParse;`, box);
+	vm.runInContext(`${due}\n${src.slice(0, end)};globalThis.qaParse=qaParse;`, box);
 	ok(table > 10, 'found its test table');
 	const people = [{ id: 'mike-jones', name: 'Mike Jones' }];
 	const more = ['Buy milk', 'pay rent jan 1, home', 'x @done #a #b', 'fix "the high" thing, high', 'call mike @mike-jones tmr !!', 'thing, in 2 weeks', 'ready player one', 'a, b, c, bug, money, high, fri', 'ship @nobody', '#bug', 'x, next month', '   spaces   here , fri '];

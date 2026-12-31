@@ -295,6 +295,12 @@
 	background: color-mix(in srgb, var(--wa-c) 17%, transparent);
 	color: color-mix(in srgb, var(--wa-c) 62%, var(--text-normal));
 }
+/* a look from Notebook Navigator */
+.wa .wa-pill.wa-tag.has-c {
+	background: color-mix(in srgb, var(--wa-nc) 16%, transparent);
+	color: var(--wa-nc);
+}
+.wa .wa-pill.wa-tag.has-b { background: var(--wa-nb); }
 .wa .wa-chip {
 	display: inline-flex;
 	align-items: center;
@@ -325,6 +331,37 @@
 }
 .wa .wa-chip.is-done {
 	color: var(--text-muted);
+}
+/* links inside the vault look like links do everywhere in Obsidian: a note always, a card and a person inside an open card */
+.wa .wa-chip.is-note,
+.wa-editor .wa-view .wa-chip:not(.is-web) {
+	display: inline;
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	color: var(--link-color, var(--text-accent));
+	font-weight: var(--link-weight, inherit);
+	text-decoration-line: var(--link-decoration, underline);
+	text-decoration-thickness: var(--link-decoration-thickness, auto);
+	overflow-wrap: anywhere;
+}
+.wa .wa-chip.is-note:hover,
+.wa-editor .wa-view .wa-chip:not(.is-web):hover {
+	background: none;
+	color: var(--link-color-hover, var(--text-accent-hover));
+	text-decoration-line: var(--link-decoration-hover, underline);
+}
+.wa .wa-chip.is-note > .wa-ic,
+.wa-editor .wa-view .wa-chip:not(.is-web) > .wa-ic {
+	display: none;
+}
+.wa .wa-chip.is-note.is-new {
+	color: var(--link-unresolved-color, var(--text-accent));
+	opacity: var(--link-unresolved-opacity, 0.7);
+}
+/* a page preview opens above the card it belongs to, not behind it */
+body:has(.modal.wa-popup) .popover.hover-popover {
+	z-index: calc(var(--layer-modal, 50) + 3);
 }
 .wa .wa-badge {
 	min-width: 15px;
@@ -1392,6 +1429,8 @@ body.wa-dragging * {
 }
 .wa-popup textarea {
 	height: var(--wa-h);
+	min-height: var(--wa-min, 0);
+	tab-size: 4;
 	resize: vertical;
 	line-height: 1.5;
 }
@@ -2039,11 +2078,18 @@ body.wa-dragging * {
 .wa-editor .wa-view:hover {
 	border-color: var(--background-modifier-border-hover);
 }
+/* the drawn text and the box you type in are the same size, so going from one to the other moves nothing */
 .wa-editor .wa-view.markdown-rendered {
-	max-height: 50vh;
+	--p-spacing: 1.5em;
+	--heading-spacing: 1.5em;
+	--list-spacing: 0;
+	min-height: max(var(--input-height, 30px), var(--wa-min, 0px));
+	max-height: max(160px, 60vh);
 	padding: 8px 12px;
 	overflow: auto;
 }
+.wa-editor .wa-view.markdown-rendered :is(ul, ol) { margin-block: 0; }
+.wa-editor .wa-field > textarea { padding: 8px 12px; }
 .wa-editor .wa-view.markdown-rendered > :first-child { margin-top: 0; }
 .wa-editor .wa-view.markdown-rendered > :last-child { margin-bottom: 0; }
 .wa-editor .wa-linked {
@@ -2272,6 +2318,9 @@ body.wa-dragging * {
 .is-phone .modal.wa-popup :is(textarea, .wa-view) {
 	padding: 11px var(--wa-edge);
 	line-height: 1.5;
+}
+.is-phone .modal.wa-popup :is(textarea, .wa-view.markdown-rendered) {
+	min-height: min(max(var(--wa-box), var(--wa-min, 0px)), max(110px, calc(var(--wa-room, 100vh) - 230px)));
 }
 .is-phone .modal.wa-popup textarea {
 	max-height: max(110px, calc(var(--wa-room, 100vh) - 230px));

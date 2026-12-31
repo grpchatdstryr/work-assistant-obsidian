@@ -39,12 +39,12 @@ export const dueEnd = (s: string): number | null => {
 	const [h = 0, m = 0] = dueTime(s).split(':').map(Number);
 	return (dueTime(s) ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m) : addD(d, 1)).getTime();
 };
-/** "3:00 PM" */
+/** "3 PM", "3:30 PM" */
 export const fmtDueTime = (s: string): string => {
 	const [h = 0, m = 0] = dueTime(s).split(':').map(Number);
-	return dueTime(s) ? `${h % 12 || 12}:${p2(m)} ${h < 12 ? 'AM' : 'PM'}` : '';
+	return dueTime(s) ? `${h % 12 || 12}${m ? `:${p2(m)}` : ''} ${h < 12 ? 'AM' : 'PM'}` : '';
 };
-/** "Dec 24", or "Dec 24, 3:00 PM" */
+/** "Dec 24", or "Dec 24, 3 PM" */
 export const fmtDue = (s: string): string => [fmtD(s), fmtDueTime(s)].filter(Boolean).join(', ');
 /** A due date the way we keep it, from anything a file may hold. A time zone becomes this device's own time. */
 export function readDue(v: unknown): string {

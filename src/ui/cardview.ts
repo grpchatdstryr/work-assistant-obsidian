@@ -9,7 +9,7 @@ import { URL_RE } from '../core/weblinks';
 import { peopleIn, withNamed } from '../core/links';
 import { button, hint, icon, inBox, pill, toast } from './kit';
 import { LinkPicker, linkChips, parts, plain, preview, renderLine } from './text';
-import { tagPill } from './tags';
+import { tagLook, tagPill } from './tags';
 import { ENERGY } from './editor';
 
 /** What each card on screen was drawn from. */
@@ -17,7 +17,7 @@ const drawn = new WeakMap<HTMLElement, string>();
 /** Changes when anything drawn on the card changes, so cards that stay the same are not drawn again. */
 export const cardKey = (plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean, day: string): string =>
 	[
-		JSON.stringify(t), today, day, isStale(t), isOverdue(t), t.tags.map(g => JSON.stringify(b.tagStyle[g] ?? '')).join(), t.people.map(k => b.people.find(p => p.id === k)?.name ?? '').join(),
+		JSON.stringify(t), today, day, isStale(t), isOverdue(t), t.tags.map(g => JSON.stringify([b.tagStyle[g] ?? '', tagLook.from(g)])).join(), t.people.map(k => b.people.find(p => p.id === k)?.name ?? '').join(),
 		/* names of cards and people linked in the text live elsewhere */
 		plain(plugin, `${t.summary}\n${t.next}\n${t.blockers}\n${t.summary ? '' : t.goal}`, b),
 	].join('|');

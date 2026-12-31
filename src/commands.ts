@@ -84,7 +84,7 @@ function askDue(plugin: WorkAssistantPlugin, t: Card): void {
 				...(dueTime(t.due) ? [{ text: 'Clear the time', note: 'the date stays', icon: 'clock', run: () => void plugin.act.due(t.id, pd(t.due), '') }] : []),
 				...(t.due ? [{ text: 'Clear the date', icon: 'x', run: () => void plugin.act.due(t.id, null) }] : []),
 			];
-		const v = parseDue(q);
+		const v = parseDue(q, new Date(), false, t.due);
 		const d = pd(v);
 		return d ? [at([say(d), fmtDueTime(v)].filter(Boolean).join(', '), d, dueTime(v) || undefined)] : [];
 	}).open();

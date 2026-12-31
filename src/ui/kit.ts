@@ -46,14 +46,14 @@ export function segment<T extends string | number>(parent: HTMLElement, label: s
 	}
 	return g;
 }
-export function toast(text: string, undo?: () => unknown): void {
+export function toast(text: string, undo?: () => unknown, label = 'Undo'): void {
 	if (!undo) {
 		new Notice(text, 3000);
 		return;
 	}
 	const f = createFragment(x => x.createSpan({ text, cls: 'wa-toast' }));
 	const n = new Notice(f, 7000);
-	const b = n.messageEl.createEl('button', { text: 'Undo', cls: 'wa-undo', attr: { type: 'button' } });
+	const b = n.messageEl.createEl('button', { text: label, cls: 'wa-undo', attr: { type: 'button' } });
 	b.addEventListener('click', e => {
 		e.stopPropagation();
 		n.hide();
@@ -138,6 +138,13 @@ export abstract class Popup extends Modal {
 	/** Is something typed here not saved yet? */
 	get unsaved(): boolean {
 		return !this.sure && this.dirty();
+	}
+	/** Out of sight while you read a note in another tab, with everything you typed still in it. */
+	aside(on: boolean): void {
+		this.containerEl.toggle(!on);
+		const { keymap } = this.app;
+		if (on) keymap.popScope(this.scope);
+		else keymap.pushScope(this.scope);
 	}
 	/** Close without asking. */
 	finish(): void {
@@ -229,8 +236,14 @@ export function dateBox(parent: HTMLElement, value = '', attr: Record<string, st
 /** Text boxes grow with their text, up to about 60% of the window. */
 export function grow(t: HTMLTextAreaElement): void {
 	if (!t.isConnected) return;
+	const page = t.closest('.wa-popup-body');
+	const at = page?.scrollTop ?? 0;
+	const own = t.scrollTop;
 	t.setCssProps({ '--wa-h': 'auto' });
 	t.setCssProps({ '--wa-h': `${Math.min(t.scrollHeight + 2, Math.max(160, t.win.innerHeight * 0.6))}px` });
+	/* measuring makes the box small for a moment, which can move the page under it */
+	t.scrollTop = own;
+	if (page) page.scrollTop = at;
 }
 
 /** Asks one question before something bigger happens. */

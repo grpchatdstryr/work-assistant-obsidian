@@ -219,8 +219,8 @@ export class BoardView extends ItemView {
 				k === 'done'
 					? button(h, { text: 'Empty', cls: 'wa-empty-done', label: 'Move every done card to the archive', onClick: () => this.board && void p.act.emptyDone(this.board.id) })
 					: undefined;
-			const count = h.createSpan({ cls: 'wa-count' });
 			button(h, { icon: 'eye-off', kind: 'icon', cls: 'wa-hide-col', label: `Hide ${n}`, onClick: () => this.toggleColumn(k) });
+			const count = h.createSpan({ cls: 'wa-count' });
 			const list = col.createEl('ol', { cls: 'wa-list' });
 			this.lists.set(k, { list, count, col, clear });
 			const add1 = button(col, { icon: 'plus', text: 'Add a card', cls: 'wa-col-add', onClick: () => p.quickAdd({ status: k }) });

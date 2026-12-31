@@ -7,9 +7,10 @@ import { COLS } from '../core/types';
 import { emptyCard } from '../core/format';
 import { cardAsText, createdDay, findPerson, hasDone, isArchived, isLow, isMed, isTmr, tmrDay, toggleBox, took, trailOf } from '../core/cards';
 import { dueTime, fmtD, fmtFull, pd } from '../core/dates';
+import { sourceAt } from '../core/typing';
 import { LINK_KEYS, peopleIn, withNamed } from '../core/links';
 import { Popup, button, copy, copyId, dateBox, grow, icon, say, toast } from './kit';
-import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, parts, plain, renderLine, renderMarkdown } from './text';
+import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, caretTop, lettersBefore, parts, plain, renderLine, renderMarkdown } from './text';
 import { ChipField, suggestTags, tagPill } from './tags';
 
 export const ENERGY: [Energy, string, string][] = [
@@ -252,12 +253,15 @@ export class CardEditor extends Popup {
 		const show = () => {
 			const b = this.board;
 			const linked = this.vals[key] && (parts(this.plugin, this.vals[key], b).some(p => !('text' in p)) || /(https?|obsidian):\/\//i.test(this.vals[key]));
-			v.toggle(!!linked && i.doc.activeElement !== i);
-			i.toggle(!v.isShown());
 			if (linked) {
 				v.empty();
 				renderLine(this.plugin, v, this.vals[key], b, this.from);
 			}
+			const drawn = !!linked && i.doc.activeElement !== i;
+			this.steady(w, () => {
+				v.toggle(drawn);
+				i.toggle(!drawn);
+			});
 		};
 		const edit = () => {
 			v.hide();
@@ -281,40 +285,59 @@ export class CardEditor extends Popup {
 	private big(w: HTMLElement, key: BigKey, placeholder: string, rows: number): void {
 		const a = this.area(w, { value: this.vals[key], placeholder, rows });
 		const v = w.createDiv({ cls: 'wa-view markdown-rendered', attr: { tabindex: '0', role: 'button', 'aria-label': 'Formatted text. Click to edit' } });
-		const show = () => {
-			const md = this.vals[key];
-			if (!md.trim()) {
-				v.hide();
-				a.show();
-				return;
-			}
-			a.hide();
-			v.show();
-			void renderMarkdown(this.plugin, v, md, this.board, this.from, this.comp, n => {
+		let turn = 0;
+		const draw = () =>
+			renderMarkdown(this.plugin, v, this.vals[key], this.board, this.from, this.comp, n => {
 				if (!boxesMatch(v, this.vals[key])) {
 					toast('Click the text and change the box there.');
 					return;
 				}
 				this.vals[key] = toggleBox(this.vals[key], n);
 				a.value = this.vals[key];
-				show();
+				void draw();
 				this.saveTick(key);
-			}).catch(() => v.setText(md));
+			}).catch(() => v.setText(this.vals[key]));
+		/* the drawn text is ready before it takes the place of the box, and is never lower than it: nothing around it moves */
+		const show = async () => {
+			const my = ++turn;
+			if (!this.vals[key].trim()) return;
+			await draw();
+			if (my !== turn || !a.isConnected || a.doc.activeElement === a) return;
+			const down = a.scrollTop / Math.max(1, a.scrollHeight - a.clientHeight);
+			if (a.isShown()) v.setCssProps({ '--wa-min': `${a.offsetHeight}px` });
+			this.steady(w, () => {
+				a.hide();
+				v.show();
+			});
+			v.scrollTop = down * (v.scrollHeight - v.clientHeight);
 		};
-		const edit = () => {
+		const edit = (e?: MouseEvent) => {
+			turn++;
+			const before = e ? lettersBefore(v, e) : null;
+			const pos = before ? sourceAt(a.value, before.text) : a.value.length;
+			a.setCssProps({ '--wa-min': `${v.offsetHeight}px` });
 			v.hide();
 			a.show();
 			grow(a);
 			a.focus({ preventScroll: true });
-			a.setSelectionRange(a.value.length, a.value.length);
-			a.scrollIntoView({ block: 'nearest' });
+			a.setSelectionRange(pos, pos);
+			if (!before) {
+				a.scrollIntoView({ block: 'nearest' });
+				return;
+			}
+			/* the line you clicked stays where it was */
+			a.scrollTop = 0;
+			const off = a.getBoundingClientRect().top + caretTop(a, pos) - 10 - before.y;
+			a.scrollTop = off;
+			const rest = off - a.scrollTop;
+			if (Math.abs(rest) > 8) this.contentEl.scrollTop += rest;
 		};
 		a.addEventListener('input', () => (this.vals[key] = a.value));
-		a.addEventListener('blur', () => window.setTimeout(() => a.isConnected && a.doc.activeElement !== a && show(), 130));
+		a.addEventListener('blur', () => window.setTimeout(() => a.isConnected && a.doc.activeElement !== a && void show(), 130));
 		v.addEventListener('click', e => {
 			if ((e.target as HTMLElement).closest('a, input, button, .internal-embed')) return;
 			if (v.win.getSelection()?.toString()) return;
-			edit();
+			edit(e);
 		});
 		v.addEventListener('keydown', e => {
 			if ((e.key === 'Enter' || e.key === ' ') && e.target === v && !e.ctrlKey && !e.metaKey) {
@@ -323,7 +346,19 @@ export class CardEditor extends Popup {
 			}
 		});
 		this.picker.attach(a);
-		show();
+		const full = !!this.vals[key].trim();
+		a.toggle(!full);
+		v.toggle(full);
+		void show();
+	}
+	/** Changes one box without moving the rest: what you just clicked, or else what is under the box, stays where it is on screen. */
+	private steady(w: HTMLElement, change: () => void): void {
+		const page = this.contentEl;
+		const on = page.doc.activeElement;
+		const mark = on && page.contains(on) && !w.contains(on) ? on : w.nextElementSibling;
+		const was = mark?.getBoundingClientRect().top ?? 0;
+		change();
+		if (mark) page.scrollTop += mark.getBoundingClientRect().top - was;
 	}
 	private chipFields(w: HTMLElement): void {
 		const store = this.plugin.store;

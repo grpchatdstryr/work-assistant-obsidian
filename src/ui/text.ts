@@ -8,6 +8,8 @@ import type { Part } from '../core/links';
 import { LINK_KEYS, linkName, linkParts, partName } from '../core/links';
 import { URL_RE, isBare, obsidianNote, trimUrl, webLink } from '../core/weblinks';
 import { boxes, isArchived } from '../core/cards';
+import type { Change } from '../core/typing';
+import { CHIP, around, enter, indent, linkOver } from '../core/typing';
 import { BIBLE_ICON, hint, icon } from './kit';
 import { room } from './phone';
 
@@ -60,39 +62,40 @@ export const personChip = (plugin: WorkAssistantPlugin, parent: HTMLElement, b: 
 	chip(parent, 'is-person', 'user', p.name, p.role ? `${p.name}: ${p.role}` : `Open ${p.name}`, () => plugin.openPerson(b.id, p.id));
 export function noteChip(plugin: WorkAssistantPlugin, parent: HTMLElement, link: string, name: string, from: string): HTMLElement {
 	const there = !!plugin.app.metadataCache.getFirstLinkpathDest(link.split('#')[0] ?? link, from);
-	const a = chip(parent, there ? 'is-note' : 'is-note is-new', 'file-text', name, there ? `Open the note ${link}` : `${link} is not a note yet. A click makes it`, e =>
-		plugin.leave(() => void plugin.app.workspace.openLinkText(link, from, e.ctrlKey || e.metaKey)),
-	);
-	plugin.hoverPreview(a, link);
+	const a = chip(parent, there ? 'is-note' : 'is-note is-new', 'file-text', name, there ? `Open the note ${link}` : `${link} is not a note yet. A click makes it`, () => void plugin.visit(link, from));
+	plugin.hoverPreview(a, link, from);
 	return a;
 }
 function webChip(plugin: WorkAssistantPlugin, parent: HTMLElement, raw: string): HTMLElement | null {
 	const w = webLink(raw);
 	if (!w) return null;
+	/* a link to a note in this vault is a link like any other. Another vault goes through Obsidian's own address */
+	const n = w.kind === 'obsidian' ? obsidianNote(w.href) : null;
+	const { app } = plugin;
+	if (n && (!n.vault || n.vault === app.vault.getName())) {
+		const f = app.metadataCache.getFirstLinkpathDest(n.file.split('#')[0] ?? '', '');
+		if (f) {
+			const t = plugin.store.whatIs(f.path);
+			const card = t?.kind === 'card' ? plugin.store.cards.get(t.id) : null;
+			return card ? cardChip(plugin, parent, card) : noteChip(plugin, parent, n.file, w.name, '');
+		}
+	}
 	const a = parent.createEl('a', { cls: `wa-chip is-web${w.kind ? ` wa-app-${w.kind}` : ''}`, href: w.href, attr: { rel: 'noopener noreferrer', target: '_blank' } });
 	if (w.badge) a.createSpan({ cls: 'wa-badge', text: w.badge });
 	else icon(a, w.kind === 'bible' ? BIBLE_ICON : w.kind === 'obsidian' ? 'gem' : 'link');
 	a.createSpan({ text: w.name });
 	hint(a, w.href);
-	a.addEventListener('click', e => {
-		e.stopPropagation();
-		/* a note in this vault opens right here. Another vault goes through Obsidian's own link */
-		const n = w.kind === 'obsidian' ? obsidianNote(w.href) : null;
-		const f = n && (!n.vault || n.vault === plugin.app.vault.getName()) ? plugin.app.metadataCache.getFirstLinkpathDest(n.file.split('#')[0] ?? '', '') : null;
-		if (!n || !f) return;
-		e.preventDefault();
-		openLink(plugin, n.file, '', e);
-	});
+	a.addEventListener('click', stop);
 	a.addEventListener('pointerdown', stop);
 	return a;
 }
 /** Opens a link inside the vault: cards and people open here, everything else as a note. */
-function openLink(plugin: WorkAssistantPlugin, link: string, from: string, e: MouseEvent): void {
+function openLink(plugin: WorkAssistantPlugin, link: string, from: string): void {
 	const f = plugin.app.metadataCache.getFirstLinkpathDest(link.split('#')[0] ?? '', from);
 	const what = f ? plugin.store.whatIs(f.path) : null;
 	if (what?.kind === 'card') plugin.openCard(what.id);
 	else if (what?.kind === 'person') plugin.openPerson(what.board, what.id);
-	else plugin.leave(() => void plugin.app.workspace.openLinkText(link, from, e.ctrlKey || e.metaKey));
+	else void plugin.visit(link, from);
 }
 /** Text with its addresses as chips. */
 function chipText(plugin: WorkAssistantPlugin, el: HTMLElement, s: string): void {
@@ -180,9 +183,10 @@ export async function renderMarkdown(
 		a.addEventListener('click', e => {
 			e.preventDefault();
 			e.stopPropagation();
-			openLink(plugin, href, from, e);
+			openLink(plugin, href, from);
 		});
-		plugin.hoverPreview(a, href);
+		a.toggleClass('is-unresolved', !plugin.app.metadataCache.getFirstLinkpathDest(href.split('#')[0] ?? '', from) && !href.startsWith('#'));
+		plugin.hoverPreview(a, href, from);
 	});
 	chipLinks(plugin, el);
 	el.querySelectorAll<HTMLInputElement>('input.task-list-item-checkbox').forEach((c, n) => {
@@ -251,8 +255,26 @@ export class LinkPicker {
 				k.preventDefault();
 				k.stopPropagation();
 				wrap(box, k.key === 'b' ? '**' : '*');
+				return;
 			}
+			if (box.tagName !== 'TEXTAREA' || k.isComposing || k.ctrlKey || k.metaKey || k.altKey) return;
+			const [v, a, z] = [box.value, box.selectionStart ?? 0, box.selectionEnd ?? 0];
+			const c =
+				k.key === 'Enter' && !k.shiftKey && a === z ? enter(v, a)
+				: k.key === 'Tab' ? indent(v, a, z, k.shiftKey)
+				: around(v, a, z, k.key);
+			if (!c) return;
+			k.preventDefault();
+			k.stopPropagation();
+			apply(box, c);
 		});
+		if (box.tagName === 'TEXTAREA')
+			box.addEventListener('paste', e => {
+				const c = linkOver(box.value, box.selectionStart ?? 0, box.selectionEnd ?? 0, (e as ClipboardEvent).clipboardData?.getData('text/plain') ?? '');
+				if (!c) return;
+				e.preventDefault();
+				apply(box, c);
+			});
 	}
 	/** True when a list was open and is now closed. */
 	hide(): boolean {
@@ -392,6 +414,10 @@ export function insert(box: HTMLInputElement | HTMLTextAreaElement, text: string
 	box.setRangeText(text, a, z, 'end');
 	box.dispatchEvent(new Event('input', { bubbles: true }));
 }
+const apply = (box: HTMLInputElement | HTMLTextAreaElement, c: Change): void => {
+	insert(box, c.text, c.from, c.to);
+	box.setSelectionRange(c.a, c.z);
+};
 function wrap(box: HTMLInputElement | HTMLTextAreaElement, mark: string): void {
 	const [a, z] = [box.selectionStart ?? 0, box.selectionEnd ?? 0];
 	const v = box.value;
@@ -404,8 +430,27 @@ function wrap(box: HTMLInputElement | HTMLTextAreaElement, mark: string): void {
 		box.setSelectionRange(a + n, z + n);
 	}
 }
+/** The drawn letters before the place you clicked, and how high on screen that line is. Null when there is no text there. */
+export function lettersBefore(el: HTMLElement, e: MouseEvent): { text: string; y: number } | null {
+	const d = el.doc as Document & {
+		caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+		caretRangeFromPoint?: (x: number, y: number) => Range | null;
+	};
+	const p = d.caretPositionFromPoint?.(e.clientX, e.clientY);
+	const q = p ? null : d.caretRangeFromPoint?.(e.clientX, e.clientY);
+	const node = p?.offsetNode ?? q?.startContainer;
+	if (!node || !el.contains(node)) return null;
+	const r = d.createRange();
+	r.selectNodeContents(el);
+	r.setEnd(node, p?.offset ?? q?.startOffset ?? 0);
+	const f = r.cloneContents();
+	f.querySelectorAll('.wa-chip').forEach(c => c.replaceWith(CHIP));
+	r.collapse(false);
+	const line = r.getBoundingClientRect();
+	return { text: f.textContent ?? '', y: line.height ? (line.top + line.bottom) / 2 : e.clientY };
+}
 /** How far down inside a box a letter is, so the list opens at the cursor. */
-function caretTop(box: HTMLInputElement | HTMLTextAreaElement, pos: number): number {
+export function caretTop(box: HTMLInputElement | HTMLTextAreaElement, pos: number): number {
 	if (box.tagName !== 'TEXTAREA') return box.offsetHeight;
 	const cs = box.win.getComputedStyle(box);
 	const m = box.doc.body.createDiv({ cls: 'wa-mirror' });

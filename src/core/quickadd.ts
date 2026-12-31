@@ -1,6 +1,6 @@
 /* Quick add: one line in, one card out. Ported from Work Assistant's quickadd.js, same rules, same tests (tests/quickadd.mjs). */
 import type { Status } from './types';
-import { addD, isoD, p2 } from './dates';
+import { addD, dueEnd, dueTime, isoD, p2, pd } from './dates';
 
 const WDA: Record<string, number> = {
 	sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, weds: 3, wednesday: 3,
@@ -64,22 +64,41 @@ export function parseDate(phrase: string, now = new Date(), strict = false): Dat
 	return m && mo !== undefined ? roll(mo, Number(m[1]), m[3]) : null;
 }
 
-const TIME_END = /^(.+?) (?:(?:at|@) ?)?(?:(\d{1,2})(?::(\d{2}))? ?(am|pm)|(\d{1,2}):(\d{2}))$/;
-/** A date, maybe with a time behind it: "fri", "fri 3pm", "dec 24 at 15:00". A time on its own is not a date. */
-export function parseDue(phrase: string, now = new Date(), strict = false): string {
-	const d = parseDate(phrase, now, strict);
-	if (d) return isoD(d);
-	const m = TIME_END.exec(phrase.trim().toLowerCase().replace(/\s+/g, ' '));
-	const day = m?.[1] ? parseDate(m[1], now, strict) : null;
-	if (!m || !day) return '';
+/** A time as a whole: 3pm, 3:30 pm, 15:00, noon. "at" in front is fine. Gives "15:00". */
+export function parseTime(phrase: string): string {
+	const m = /^(?:at )?(?:(noon)|(\d{1,2})(?::(\d{2}))? ?(am|pm)|(\d{1,2}):(\d{2}))$/.exec(phrase.trim().toLowerCase());
+	if (!m) return '';
+	if (m[1]) return '12:00';
 	let h = Number(m[2] ?? m[5]);
 	const mi = Number(m[3] ?? m[6] ?? 0);
-	if (mi > 59 || (m[4] ? h < 1 || h > 12 : h > 23)) return '';
-	if (m[4]) h = (h % 12) + (m[4] === 'pm' ? 12 : 0);
-	return `${isoD(day)}T${p2(h)}:${p2(mi)}`;
+	if (m[4]) {
+		if (h < 1 || h > 12) return '';
+		h = (h % 12) + (m[4] === 'pm' ? 12 : 0);
+	}
+	return h > 23 || mi > 59 ? '' : `${p2(h)}:${p2(mi)}`;
+}
+/** A day, a day with a time ("fri 3pm", "3pm fri"), or, when not strict, a time alone: on the day the card has, else the next time
+    it is that late. With a time next to it a word like "sat" is a day for sure, so strict only counts without one. */
+export function parseDue(phrase: string, now = new Date(), strict = false, was = ''): string {
+	const s = phrase.trim().toLowerCase().replace(/\s+/g, ' ');
+	const d = parseDate(s, now, strict);
+	const keep = dueTime(was);
+	if (d) return isoD(d) + (keep && `T${keep}`);
+	const w = s.split(' ');
+	for (let n = 1; n <= Math.min(3, w.length - 1); n++)
+		for (const [a, b] of [[w.slice(-n), w.slice(0, -n)], [w.slice(0, n), w.slice(n)]] as const) {
+			const at = parseTime(a.join(' '));
+			const day = at ? parseDate(b.join(' '), now, false) : null;
+			if (day) return `${isoD(day)}T${at}`;
+		}
+	const at = strict ? '' : parseTime(s);
+	if (!at) return '';
+	if (pd(was)) return `${was.slice(0, 10)}T${at}`;
+	const v = `${isoD(now)}T${at}`;
+	return (dueEnd(v) ?? 0) < now.getTime() ? `${isoD(addD(now, 1))}T${at}` : v;
 }
 
-export type TokKind = 'due' | 'col' | 'high' | 'med' | 'low' | 'today' | 'tmr' | 'energy' | 'ppl' | 'tag';
+export type TokKind = 'due' | 'time' | 'col' | 'high' | 'med' | 'low' | 'today' | 'tmr' | 'energy' | 'ppl' | 'tag';
 type Tok = [TokKind, string, string];
 export interface QuickAdd {
 	title: string;
@@ -104,7 +123,8 @@ export interface QuickAddOptions {
 	keep?: Set<string>;
 }
 interface State {
-	due: boolean;
+	due: string;
+	time: string;
 	status: boolean;
 	energy: boolean;
 	pri: string;
@@ -119,15 +139,17 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 		title: '', due: '', tags: [], people: [], high: false, med: false, low: false, status: 'backlog', today: false, tmr: false, energy: '', toks: [], newTags: [],
 	};
 	let hasCol = false;
+	let time = '';
 	const quotes: string[] = [];
 	const s = raw.replace(/"([^"]*)"?/g, (_, x: string) => `\uE000${quotes.push(x) - 1}\uE001`);
 	const unq = (x: string) => x.replace(/\uE000(\d+)\uE001/g, (_, i: string) => quotes[Number(i)] ?? '');
 	const kid = (k: string, t: string) => `${k}:${t.toLowerCase()}`;
-	const st = (): State => ({ due: !!r.due, status: hasCol, energy: !!r.energy, pri: r.high ? 'high' : r.med ? 'med' : r.low ? 'low' : '' });
+	const st = (): State => ({ due: r.due, time, status: hasCol, energy: !!r.energy, pri: r.high ? 'high' : r.med ? 'med' : r.low ? 'low' : '' });
 	/* ok() says whether a token can be taken now, take() records it */
-	const ok = ([k, t]: Tok, x: State): boolean => {
+	const ok = ([k, t, v]: Tok, x: State): boolean => {
 		if (keep.has(kid(k, t))) return false;
-		if (k === 'due') return !x.due;
+		if (k === 'due') return !x.due && !(x.time && v.includes('T'));
+		if (k === 'time') return !x.time && !x.due.includes('T');
 		if (k === 'col') return !x.status;
 		if (k === 'energy') return !x.energy;
 		if (k === 'high' || k === 'low' || k === 'med') return !x.pri || x.pri === k;
@@ -136,6 +158,7 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 	const take = ([k, t, v]: Tok): void => {
 		r.toks.push({ k, raw: t, v, id: kid(k, t) });
 		if (k === 'due') r.due = v;
+		else if (k === 'time') time = v;
 		else if (k === 'col') {
 			r.status = v as Status;
 			hasCol = true;
@@ -165,7 +188,7 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 		}
 		return null;
 	};
-	/* the longest date at the end of some words. "24 dec 2026 at 3 pm" is as long as it gets */
+	/* the longest date at the end of some words. "in 3 days at 3 pm" is as long as it gets */
 	const tailDate = (ws: string[], strict: boolean) => {
 		for (let n = Math.min(6, ws.length); n >= 1; n--) {
 			const ph = ws.slice(-n).join(' ');
@@ -220,7 +243,8 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 		const add = (t: Tok): boolean => {
 			if (!ok(t, sim)) return false;
 			out.push(t);
-			if (t[0] === 'due') sim.due = true;
+			if (t[0] === 'due') sim.due = t[2];
+			if (t[0] === 'time') sim.time = t[2];
 			if (t[0] === 'col') sim.status = true;
 			if (t[0] === 'high' || t[0] === 'low' || t[0] === 'med') sim.pri = t[0];
 			if (t[0] === 'energy') sim.energy = true;
@@ -237,8 +261,9 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 			let hit = 0;
 			for (let n = Math.min(6, ws.length - i); n >= 1 && !hit; n--) {
 				const ph = ws.slice(i, i + n).join(' ');
-				const d = parseDue(ph, now, false);
-				if (d && add(['due', ph, d])) hit = n;
+				const at = parseTime(ph);
+				const d = at ? '' : parseDue(ph, now, false);
+				if (at ? add(['time', ph, at]) : d && add(['due', ph, d])) hit = n;
 			}
 			if (hit) {
 				i += hit;
@@ -291,6 +316,8 @@ export function parseQuickAdd(raw: string, o: QuickAddOptions = {}): QuickAdd {
 		const out = stripTail(ws);
 		if (out.length) parts.push(out.join(' '));
 	});
+	/* "fri, 3pm": the two make one due date. a time alone is the next time it is that late */
+	if (time) r.due = r.due ? `${r.due}T${time}` : parseDue(time, now, false);
 	r.title = unq(parts.filter((p, i) => i === 0 || p).join(', '))
 		.replace(/\s+/g, ' ')
 		.replace(/^[\s,;:-]+|[\s,;:-]+$/g, '');

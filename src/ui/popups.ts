@@ -6,7 +6,7 @@ import { colName } from '../core/types';
 import { parseQuickAdd } from '../core/quickadd';
 import type { QuickAdd as Parsed, TokKind } from '../core/quickadd';
 import { byUrgency, findPerson, isArchived, isMed, isOverdue, dueText, personName, tmrDay, took } from '../core/cards';
-import { WD, addD, ago, fmtDate, fmtLong, isoD, newId, pd, today0, weekStart } from '../core/dates';
+import { WD, addD, ago, fmtDate, fmtDueTime, fmtLong, isoD, newId, pd, today0, weekStart } from '../core/dates';
 import type { Range } from '../core/reports';
 import { dailyText, reportRange, reportText } from '../core/reports';
 import { slug } from '../core/format';
@@ -21,7 +21,7 @@ export interface QuickAddStart {
 	goal?: string;
 }
 const TOK: Record<TokKind, string> = {
-	due: 'due', col: 'column', high: 'priority', med: 'priority', low: 'priority', today: 'list', tmr: 'list', energy: 'energy', ppl: 'person', tag: 'tag',
+	due: 'due', time: 'time', col: 'column', high: 'priority', med: 'priority', low: 'priority', today: 'list', tmr: 'list', energy: 'energy', ppl: 'person', tag: 'tag',
 };
 export class QuickAddPopup extends Popup {
 	private keepText = new Set<string>();
@@ -62,7 +62,7 @@ export class QuickAddPopup extends Popup {
 		const ul = h.createEl('ul');
 		for (const [k, v] of [
 			['Date', 'fri · tmr · dec 24 · in 3d · next week'],
-			['Time', 'after a date: fri 3pm · dec 24 at 15:00'],
+			['Time', 'fri 3pm · dec 24 at 15:00 · noon'],
 			['Tag', '#tag, or a tag you already have after a comma'],
 			['Person', '@name'],
 			['Priority', 'high or ! · medium · low'],
@@ -125,6 +125,7 @@ export class QuickAddPopup extends Popup {
 			c.createEl('small', { text: TOK[x.k] });
 			const text =
 				x.k === 'due' ? fmtLong(x.v)
+				: x.k === 'time' ? (r.toks.some(y => y.k === 'due') ? fmtDueTime(`T${x.v}`) : fmtLong(r.due))
 				: x.k === 'tag' ? `#${x.v}`
 				: x.k === 'ppl' ? personName(this.now, x.v)
 				: x.k === 'col' ? colName(x.v as Status)

@@ -1,5 +1,5 @@
 import { Plugin, TFile, addIcon, debounce, parseYaml, removeIcon } from 'obsidian';
-import type { Menu } from 'obsidian';
+import type { Menu, WorkspaceLeaf } from 'obsidian';
 import type { Board, Card } from './core/types';
 import { yaml } from './core/format';
 import { AGENTS_MD } from './core/aifiles';
@@ -25,6 +25,7 @@ import { BoardSettings, FolderPopup, NewBoardPopup, TagsPopup, TrashPopup } from
 import { FocusPopup } from './ui/focus';
 import { GuidePopup, KeysPopup } from './ui/help';
 import { cardMenu, columnMenu } from './ui/menus';
+import { Navigator } from './ui/navigator';
 import { ZOOM } from './ui/timeline';
 
 /** The times on a card. `due` is not one of them: it is a plain date on most cards and a date and time on some. Obsidian sees
@@ -45,6 +46,9 @@ export default class WorkAssistantPlugin extends Plugin {
 	drag!: DragControl;
 	/** Popups that are open now, oldest first. */
 	popups = new Set<Popup>();
+	/** Popups that are out of sight while you read a note, and the tab they belong to. */
+	private waiting: { home: WorkspaceLeaf; popups: Popup[] } | null = null;
+	private navigator: Navigator | null = null;
 	/** The card under the mouse. */
 	hovered = '';
 	hoveredAt = 0;
@@ -109,11 +113,18 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.registerEvent(vault.on('modify', f => this.store.touch(f)));
 		this.registerEvent(vault.on('delete', f => this.store.touch(f)));
 		this.registerEvent(vault.on('rename', (f, old) => this.store.touch(f, old)));
+		this.registerEvent(this.app.workspace.on('active-leaf-change', l => l && l === this.waiting?.home && this.back()));
+		/* that tab was closed: show them right here, so nothing you typed is lost */
+		this.registerEvent(this.app.workspace.on('layout-change', () => this.waiting && !this.isOpen(this.waiting.home) && this.back()));
 		await this.store.scan();
+		this.navigator = new Navigator(this.app, () => this.redraw());
+		this.register(() => this.navigator?.stop());
+		this.navigator.find();
 		this.register(this.store.onChange(() => this.dailySoon()));
 		if (this.settings.aiFiles) await this.setAiFiles(true).catch(e => toast(`Could not write the files for AI helpers: ${say(e)}`));
 		let seen = Date.now();
 		const tick = () => {
+			this.navigator?.find();
 			const d = isoD(today0());
 			if (d === this.day) {
 				/* a card with a time turns red when that time passes */
@@ -259,10 +270,53 @@ export default class WorkAssistantPlugin extends Plugin {
 		if (this.sideOpen()) workspace.detachLeavesOfType(SIDE_VIEW);
 		else await workspace.ensureSideLeaf(SIDE_VIEW, 'right', { active: false, reveal: true });
 	}
-	hoverPreview(el: HTMLElement, linktext: string): void {
-		el.addEventListener('mouseover', event => {
-			this.app.workspace.trigger('hover-link', { event, source: this.manifest.id, hoverParent: el, targetEl: el, linktext, sourcePath: '' });
+	hoverPreview(el: HTMLElement, linktext: string, sourcePath = ''): void {
+		const show = (event: MouseEvent) => this.app.workspace.trigger('hover-link', { event, source: this.manifest.id, hoverParent: el, targetEl: el, linktext, sourcePath });
+		el.addEventListener('mouseenter', event => {
+			show(event);
+			/* the key can also come after the mouse */
+			const key = (e: KeyboardEvent) => {
+				if (!el.isConnected) off();
+				else if ((e.key === 'Control' || e.key === 'Meta') && !e.repeat)
+					show(new MouseEvent('mouseover', { ctrlKey: e.ctrlKey, metaKey: e.metaKey, clientX: event.clientX, clientY: event.clientY, view: el.win }));
+			};
+			const off = () => el.doc.removeEventListener('keydown', key, true);
+			el.doc.addEventListener('keydown', key, true);
+			el.addEventListener('mouseleave', off, { once: true });
 		});
+	}
+	/** Opens a link in a new tab, next to the board. Open popups wait with what you typed, and come back with the tab they were on. */
+	async visit(link: string, from: string): Promise<void> {
+		const { workspace: ws } = this.app;
+		const home = ws.getActiveViewOfType(BoardView)?.leaf ?? ws.getMostRecentLeaf();
+		await ws.openLinkText(link, from, 'tab');
+		const now = ws.getMostRecentLeaf();
+		if (!this.popups.size || !home) return;
+		/* Obsidian can be set to open new tabs behind the one you are on */
+		if (now === home || !now) {
+			toast('Opened in a new tab.');
+			return;
+		}
+		const l = [...this.popups];
+		this.waiting = { home, popups: l };
+		[...l].reverse().forEach(p => p.aside(true));
+		ws.setActiveLeaf(now, { focus: true });
+		toast(l.some(p => p instanceof CardEditor) ? 'Your card is still open, on the tab you came from.' : 'What you had open waits on the tab you came from.', () => this.back(true), 'Back to it');
+	}
+	/** Shows the popups again that waited while you read a note. */
+	back(go = false): void {
+		const w = this.waiting;
+		if (!w) return;
+		this.waiting = null;
+		w.popups.filter(p => this.popups.has(p)).forEach(p => p.aside(false));
+		if (go && this.isOpen(w.home)) this.app.workspace.setActiveLeaf(w.home, { focus: true });
+	}
+	private isOpen(leaf: WorkspaceLeaf): boolean {
+		let on = false;
+		this.app.workspace.iterateAllLeaves(l => {
+			if (l === leaf) on = true;
+		});
+		return on;
 	}
 	/** Something that leaves the popups behind, like opening a note. Not while text in one is not saved yet. */
 	leave(fn: () => void): void {
@@ -301,6 +355,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		const l = [...this.popups];
 		const at = l.findIndex(p => p instanceof CardEditor && p.id === id);
 		if (at >= 0) {
+			this.back(true);
 			const above = l.slice(at + 1).reverse();
 			if (above.some(p => p.unsaved)) toast('Save this card first, then go back to that one.');
 			else above.forEach(p => p.finish());
