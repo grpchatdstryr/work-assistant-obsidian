@@ -354,8 +354,8 @@ export class BoardView extends ItemView {
 		if (old) {
 			const n = el.createDiv({ cls: 'wa-notice', attr: { role: 'status' } });
 			icon(n, 'calendar-clock');
-			n.createSpan({ text: `Some cards here are saved the old way. Update them? Times become date and time properties${nested ? ', and tags are plain again, like "home"' : ''}.` });
-			button(n, { text: 'Update them', kind: 'main', onClick: () => void p.updateOld() });
+			n.createSpan({ text: `Some cards are saved the old way. Updating makes their times date and time properties${nested ? ', and tags plain again, like "home"' : ''}.` });
+			button(n, { text: 'Update', onClick: () => void p.updateOld() });
 			if (!nested)
 				button(n, {
 					icon: 'x',
@@ -370,8 +370,8 @@ export class BoardView extends ItemView {
 		if (due) {
 			const n = el.createDiv({ cls: 'wa-notice', attr: { role: 'status' } });
 			icon(n, 'history');
-			n.createSpan({ text: 'Weekly review time. Five minutes to sweep the week and start Monday clean.' });
-			button(n, { text: 'Start review', kind: 'main', onClick: () => p.openReview() });
+			n.createSpan({ text: 'Weekly review time' }).createSpan({ cls: 'wa-long wa-dim', text: 'Five minutes to sweep the week and start Monday clean.' });
+			button(n, { text: 'Start', label: 'Start the weekly review', onClick: () => p.openReview() });
 			button(n, {
 				icon: 'x',
 				kind: 'icon',

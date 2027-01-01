@@ -189,7 +189,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		try {
 			const { changed, failed, backup } = await this.store.updateOld();
 			const what = changed ? `Cards updated${backup ? `. How they were is kept in ${backup}` : ''}.` : 'Nothing to update.';
-			toast(failed ? `${what} ${failed} file${failed === 1 ? '' : 's'} could not be changed. Press Update them again.` : what);
+			toast(failed ? `${what} ${failed} file${failed === 1 ? '' : 's'} could not be changed. Press Update again.` : what);
 		} catch (e) {
 			toast(`Not updated: ${say(e)}`);
 		}

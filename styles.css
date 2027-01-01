@@ -632,24 +632,38 @@ body:has(.modal.wa-popup) .popover.hover-popover {
 	flex: 1;
 	max-height: none;
 }
+/* something to know, above the board: one row in the look of a card, with what you can do at the end of it */
 .wa .wa-notice {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px 10px;
-	padding: 8px 12px;
-	border: 1px solid color-mix(in srgb, var(--wa-accent) 35%, transparent);
+	gap: 8px;
+	min-height: 40px;
+	padding: 4px 5px 4px 11px;
+	border: 1px solid var(--wa-line);
 	border-radius: var(--wa-r);
-	background: var(--wa-accent-bg);
+	background: var(--wa-card);
+	color: var(--text-normal);
 	font-size: var(--font-ui-small);
+	line-height: 1.4;
 }
+.wa .wa-notice > .wa-ic {
+	color: var(--wa-accent);
+	--icon-size: 16px;
+}
+.wa .wa-notice.is-warn > .wa-ic { color: var(--wa-orange); }
 .wa .wa-notice > span:nth-child(2) {
-	flex: 1 1 220px;
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
-.wa .wa-notice.is-warn {
-	border-color: color-mix(in srgb, var(--wa-orange) 40%, transparent);
-	background: color-mix(in srgb, var(--wa-orange) 12%, transparent);
+.wa .wa-notice .wa-dim { margin-inline-start: 8px; }
+.wa .wa-notice > button:not(.clickable-icon) {
+	flex: none;
+	height: 28px;
+	padding: 0 12px;
+	font-size: var(--font-ui-smaller);
 }
+.wa .wa-notice > button.clickable-icon { flex: none; }
 .wa .wa-about-text {
 	padding: 4px 0 0 20px;
 	font-size: var(--font-ui-small);
@@ -2405,6 +2419,18 @@ body.wa-dragging * {
 }
 .is-mobile .wa .wa-side-head button.wa-link { padding: 8px 6px; }
 .is-mobile .wa .wa-hidden button { height: 34px; }
+/* as tall as the round plus above it, and a little more around it to tap */
+.is-mobile .wa .wa-notice > button:not(.clickable-icon) {
+	position: relative;
+	height: 32px;
+	min-height: 0;
+	padding: 0 14px;
+}
+.is-mobile .wa .wa-notice > button:not(.clickable-icon)::after {
+	position: absolute;
+	inset: -6px -2px;
+	content: "";
+}
 .is-mobile .wa-root button.wa-col-add { height: 40px; }
 .is-mobile .wa button.wa-person { min-height: 44px; }
 .is-mobile .wa .wa-seg button { min-height: 32px; }
