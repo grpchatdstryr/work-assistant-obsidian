@@ -9,7 +9,7 @@ import { isoD, newId, today0 } from '../core/dates';
 import { reviewDue } from '../core/reports';
 import { button, copyId, icon, inBox, named } from './kit';
 import { edges, ownSwipe } from './phone';
-import { openText } from './boardfile';
+import { openText, retitle } from './files';
 import { cardKey, drawCard, drawToday, syncList } from './cardview';
 import { drawTimeline } from './timeline';
 import { SearchBox } from './search';
@@ -83,7 +83,7 @@ export class BoardView extends FileView {
 	}
 	override async onRename(file: TFile): Promise<void> {
 		await super.onRename(file);
-		this.contentEl.dataset.title = '';
+		retitle(this, true);
 		this.redraw();
 	}
 	/** Puts this tab on a board's file without a step in its history. */
@@ -295,11 +295,7 @@ export class BoardView extends FileView {
 		if (own && own !== this.file) void this.adopt(own.path);
 		this.plugin.look(this.contentEl, b);
 		/* the tab's own title follows the board's name */
-		const title = this.getDisplayText();
-		if (this.contentEl.dataset.title !== title) {
-			this.contentEl.dataset.title = title;
-			(this.leaf as WorkspaceLeaf & { updateHeader?: () => void }).updateHeader?.();
-		}
+		retitle(this);
 		x.name.empty();
 		x.name.createSpan({ text: b?.name ?? 'No board yet' });
 		icon(x.name, 'chevron-down');

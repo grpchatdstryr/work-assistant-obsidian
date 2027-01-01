@@ -2106,9 +2106,9 @@ body.wa-dragging * {
 }
 
 /* ---------------- card editor */
-.wa-editor[data-tone="high"] { box-shadow: 0 0 0 2px var(--wa-red), var(--shadow-l, 0 8px 30px rgb(0 0 0 / 30%)); }
-.wa-editor[data-tone="med"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--wa-orange) 75%, transparent), var(--shadow-l, 0 8px 30px rgb(0 0 0 / 30%)); }
-.wa-editor[data-tone="stale"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-yellow) 65%, transparent), var(--shadow-l, 0 8px 30px rgb(0 0 0 / 30%)); }
+.modal.wa-editor[data-tone="high"] { box-shadow: 0 0 0 2px var(--wa-red), var(--shadow-l, 0 8px 30px rgb(0 0 0 / 30%)); }
+.modal.wa-editor[data-tone="med"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--wa-orange) 75%, transparent), var(--shadow-l, 0 8px 30px rgb(0 0 0 / 30%)); }
+.modal.wa-editor[data-tone="stale"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-yellow) 65%, transparent), var(--shadow-l, 0 8px 30px rgb(0 0 0 / 30%)); }
 .wa-editor button.wa-id {
 	flex-direction: row-reverse;
 	height: 24px;
@@ -2350,6 +2350,58 @@ body.wa-dragging * {
 }
 .wa .wa-facts .wa-path {
 	flex-basis: 100%;
+}
+
+/* ---------------- a card in its own tab: the editor from the popup, without the popup around it */
+.workspace-leaf-content[data-type="work-assistant-card"] .view-content.wa-card-tab {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+.wa-card-tab > :is(p, button) {
+	align-self: center;
+	margin-top: 24px;
+}
+.wa-popup.wa-in-tab {
+	--wa-side: max(20px, calc((100% - 700px) / 2));
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	container: wa-card-tab / inline-size;
+	font-size: var(--font-ui-small);
+}
+.theme-dark .wa.wa-popup.wa-in-tab[data-look] { background-color: var(--background-primary); }
+.wa-in-tab .modal-close-button { display: none; }
+.wa-in-tab .modal-header {
+	flex: none;
+	margin: 0;
+	padding: 12px var(--wa-side) 0;
+}
+.wa-in-tab .modal-title { margin: 0; }
+.wa-popup.wa-in-tab .wa-popup-body { padding: 8px var(--wa-side) 40px; }
+.is-phone .wa-popup.wa-in-tab .wa-popup-body { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+@container wa-card-tab (max-width: 560px) {
+	.wa-popup .wa-two { grid-template-columns: 1fr; }
+}
+
+/* ---------------- a card in a note, and in the window you get when you point at a link */
+.wa.wa-in-note {
+	display: block;
+	max-width: 420px;
+	margin-block: 6px;
+	text-align: start;
+}
+.popover.hover-popover:is(.wa-in-note, :has(.wa-in-note)) {
+	height: auto;
+	min-height: 0;
+}
+.popover.hover-popover.wa-in-note,
+.popover.hover-popover .wa-in-note {
+	max-width: none;
+	margin: 0;
+	padding: 10px;
 }
 
 /* ---------------- narrow tabs and phones */
@@ -2628,76 +2680,80 @@ body.wa-dragging * {
 	flex: none;
 	overflow: visible;
 }
+.is-phone .wa-popup.wa-in-tab {
+	--wa-edge: 16px;
+	--wa-box: 44px;
+}
 /* boxes: one height, one corner and one left edge for the text, empty or full */
-.is-phone .modal.wa-popup :is(input[type="text"], input[type="search"], input[type="date"], input[type="time"], textarea, .wa-chips, .wa-view) {
+.is-phone :is(.modal, .wa-in-tab).wa-popup :is(input[type="text"], input[type="search"], input[type="date"], input[type="time"], textarea, .wa-chips, .wa-view) {
 	box-sizing: border-box;
 	min-height: var(--wa-box);
 	border-radius: calc(var(--wa-box) / 2);
 	font-size: var(--font-ui-small);
 }
-.is-phone .modal.wa-popup :is(input[type="text"], input[type="date"], input[type="time"]) {
+.is-phone :is(.modal, .wa-in-tab).wa-popup :is(input[type="text"], input[type="date"], input[type="time"]) {
 	padding-inline: var(--wa-edge);
 }
-.is-phone .modal.wa-popup :is(textarea, .wa-view) {
+.is-phone :is(.modal, .wa-in-tab).wa-popup :is(textarea, .wa-view) {
 	padding: 11px var(--wa-edge);
 	line-height: 1.5;
 }
-.is-phone .modal.wa-popup :is(textarea, .wa-view.markdown-rendered) {
+.is-phone :is(.modal, .wa-in-tab).wa-popup :is(textarea, .wa-view.markdown-rendered) {
 	min-height: min(max(var(--wa-box), var(--wa-min, 0px)), max(110px, calc(var(--wa-room, 100vh) - 230px)));
 }
 /* the live box, with the same edges as the others */
-.is-phone .modal.wa-popup .wa-live .cm-editor {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-live .cm-editor {
 	max-height: max(110px, calc(var(--wa-room, 100vh) - 230px));
 	border-radius: calc(var(--wa-box) / 2);
 	font-size: var(--font-ui-small);
 }
-.is-phone .modal.wa-popup .wa-live-hint {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-live-hint {
 	padding-block: calc(11px + var(--input-border-width, 1px));
 }
-.is-phone .modal.wa-popup .wa-live .cm-content { padding-block: 11px; }
-.is-phone .modal.wa-popup .wa-live { --wa-in: var(--wa-edge); }
-.is-phone .modal.wa-popup textarea {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-live .cm-content { padding-block: 11px; }
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-live { --wa-in: var(--wa-edge); }
+.is-phone :is(.modal, .wa-in-tab).wa-popup textarea {
 	max-height: max(110px, calc(var(--wa-room, 100vh) - 230px));
 }
-.is-phone .modal.wa-popup .wa-view.is-line {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-view.is-line {
 	padding-block: 9px;
 }
-.is-phone .modal.wa-popup .wa-chips {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-chips {
 	padding: 6px var(--wa-edge);
 }
-.is-phone .modal.wa-popup .wa-chips input[type="text"] {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-chips input[type="text"] {
 	min-height: 0;
 	padding: 0;
 	border-radius: 0;
 }
-.is-phone .modal.wa-popup .wa-title input[type="text"] {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-title input[type="text"] {
 	font-size: calc(var(--font-ui-medium) + 2px);
 }
-.is-phone .modal.wa-popup .wa-quick-line input[type="text"] {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-quick-line input[type="text"] {
 	padding-inline-start: 42px;
 	font-size: calc(var(--font-ui-medium) + 2px);
 }
-.is-phone .modal.wa-popup .wa-quick-line .wa-ic { inset-inline-start: var(--wa-edge); }
-.is-phone .modal.wa-popup :is(input[type="date"], input[type="time"]) {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-quick-line .wa-ic { inset-inline-start: var(--wa-edge); }
+.is-phone :is(.modal, .wa-in-tab).wa-popup :is(input[type="date"], input[type="time"]) {
 	display: flex;
 	align-items: center;
 	-webkit-appearance: none;
 	appearance: none;
 	text-align: start;
 }
-.is-phone .modal.wa-popup input:is([type="date"], [type="time"])::-webkit-date-and-time-value {
+.is-phone :is(.modal, .wa-in-tab).wa-popup input:is([type="date"], [type="time"])::-webkit-date-and-time-value {
 	margin: 0;
 	text-align: start;
 }
-.is-phone .modal.wa-popup .wa-date-box {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-date-box {
 	position: relative;
 	display: block;
 	flex: 1 1 150px;
 	min-width: 0;
 }
-.is-phone .modal.wa-popup .wa-date-box input { width: 100%; }
-.is-phone.is-ios .modal.wa-popup .wa-date-box.is-empty input:not(:focus) { color: transparent; }
-.is-phone.is-ios .modal.wa-popup .wa-date-box.is-empty input:not(:focus) + .wa-date-hint {
+.is-phone :is(.modal, .wa-in-tab).wa-popup .wa-date-box input { width: 100%; }
+.is-phone.is-ios :is(.modal, .wa-in-tab).wa-popup .wa-date-box.is-empty input:not(:focus) { color: transparent; }
+.is-phone.is-ios :is(.modal, .wa-in-tab).wa-popup .wa-date-box.is-empty input:not(:focus) + .wa-date-hint {
 	position: absolute;
 	inset: 0;
 	display: flex;
@@ -2708,12 +2764,12 @@ body.wa-dragging * {
 	font-size: var(--font-ui-small);
 	pointer-events: none;
 }
-.is-phone .modal.wa-popup button.wa-add-time {
+.is-phone :is(.modal, .wa-in-tab).wa-popup button.wa-add-time {
 	min-height: 34px;
 	padding-inline: var(--wa-edge);
 }
 /* rows made for a mouse get the height of a finger */
-.is-phone .modal.wa-popup :is(.wa-review-row .wa-row, .wa-part-head, .wa-tagrow .wa-row, .wa-rows > li) > button:not(.wa-rowbtn, .wa-link) {
+.is-phone :is(.modal, .wa-in-tab).wa-popup :is(.wa-review-row .wa-row, .wa-part-head, .wa-tagrow .wa-row, .wa-rows > li) > button:not(.wa-rowbtn, .wa-link) {
 	height: 34px;
 }
 .is-phone .modal.wa-popup .wa-keys { grid-template-columns: minmax(0, 1fr); }

@@ -29,7 +29,8 @@ It is the [Work Assistant](https://github.com/grpchatdstryr/work-assistant) boar
 - **Looking back:** weekly review, wins, a daily summary, and a "What I did" report to paste anywhere.
 - **Focus:** one card, its next step, and a timer.
 - **Notes and cards link both ways:** type `[[` in a card to link a note. A click opens it in a new tab and the card waits for you. Hover it with `Ctrl` (`⌘`) to peek. Notes that link to a card show up on it.
-- **Files open as what they are:** click a board's `board.md` and the board opens. So you can link to it, pin it or bookmark it. Its tab menu has **Open as a note** for the plain text.
+- **Files open as what they are:** click a board's `board.md` and the board opens, click a card's file and you get the card, which saves as you type. So you can link to them, pin them or bookmark them. The tab's menu has **Open as a note** for the plain text.
+- **Cards in your notes:** a link to a card reads as its title, `![[` puts the card itself in the note with its checkbox, and `Ctrl` (`⌘`) over a link shows it in a small window. Your notes stay as you wrote them.
 - **AI helpers, if you want them:** cards keep a handoff and a trail of why things changed. The plugin itself never talks to an AI.
 
 ![A card](docs/card.png)
@@ -83,7 +84,7 @@ The plugin changes only the lines it has to. Properties and text it doesn't know
 
 ## Keys
 
-On the board: `N` new card, `B` inbox, `P` park an idea, `/` search, `T` timeline, `?` all keys. On a card you point at: `D` done, `A` archive, `Shift` `D` delete, all with undo. `E` edits it. `C` copies its id: paste that in another card and it becomes a link. `Ctrl` or `⌘` while you point at a card shows its note, and the middle mouse button opens it in a new tab.
+On the board: `N` new card, `B` inbox, `P` park an idea, `/` search, `T` timeline, `?` all keys. On a card you point at: `D` done, `A` archive, `Shift` `D` delete, all with undo. `E` edits it. `C` copies its id: paste that in another card and it becomes a link. `Ctrl` or `⌘` while you point at a card on the board shows its note, and the middle mouse button opens the card in a new tab.
 
 Every action is also a command, so you can give it your own key in Settings, Hotkeys. No keys are set for you. A set that works well:
 

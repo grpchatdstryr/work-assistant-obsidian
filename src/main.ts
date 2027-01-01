@@ -15,7 +15,10 @@ import { DragControl } from './ui/drag';
 import type { Popup } from './ui/kit';
 import { BIBLE_ICON, BIBLE_SVG, say, toast } from './ui/kit';
 import { BOARD_VIEW, BoardView } from './ui/board';
-import { openAsBoards, openText } from './ui/boardfile';
+import { openInViews, openText } from './ui/files';
+import { CARD_VIEW, CardView } from './ui/cardfile';
+import { cardsInNotes } from './ui/embed';
+import { linkTitles } from './ui/linktitles';
 import { SIDE_VIEW, SideView } from './ui/side';
 import type { Prefill } from './ui/editor';
 import { BlockedAsk, CardEditor } from './ui/editor';
@@ -71,7 +74,10 @@ export default class WorkAssistantPlugin extends Plugin {
 			if (t && b && t.status === 'blocked' && !t.blockers.trim() && !this.popups.size) new BlockedAsk(this, b, t).open();
 		};
 		this.registerView(BOARD_VIEW, leaf => new BoardView(leaf, this));
-		this.register(openAsBoards(this));
+		this.registerView(CARD_VIEW, leaf => new CardView(leaf, this));
+		this.register(openInViews(p => this.viewFor(p)));
+		this.register(cardsInNotes(this));
+		linkTitles(this);
 		this.registerView(SIDE_VIEW, leaf => new SideView(leaf, this));
 		this.registerHoverLinkSource(this.manifest.id, { display: this.manifest.name, defaultMod: true });
 		this.addRibbonIcon('square-kanban', 'Open Work Assistant', () => void this.openBoard());
@@ -151,17 +157,22 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.store.close();
 		this.redraws.clear();
 	}
+	/** The view one of our files opens in. Nothing for any other file, which stays a note. */
+	private viewFor(path: string): string {
+		const k = this.store.whatIs(path)?.kind;
+		return k === 'board' ? BOARD_VIEW : k === 'card' ? CARD_VIEW : '';
+	}
 	private fileMenu(m: Menu, f: TFile, leaf?: WorkspaceLeaf): void {
 		const what = this.store.whatIs(f.path);
-		if (what?.kind === 'board') {
-			/* the board's own tab has it in its menu already */
-			if (leaf?.view instanceof BoardView) return;
-			if (leaf?.view instanceof MarkdownView) m.addItem(i => i.setTitle('Open as a board').setIcon('square-kanban').onClick(() => void leaf.setViewState({ type: BOARD_VIEW, active: true, state: { file: f.path, board: what.id } })));
+		const type = this.viewFor(f.path);
+		if (type) {
+			/* our own tab has it in its menu already */
+			if (leaf?.view.getViewType() === type) return;
+			if (leaf?.view instanceof MarkdownView) m.addItem(i => i.setTitle(`Open as a ${what?.kind}`).setIcon('square-kanban').onClick(() => void leaf.setViewState({ type, active: true, state: { file: f.path } })));
 			else m.addItem(i => i.setTitle('Open as a note').setIcon('file-text').onClick(() => void this.openNote(f.path)));
 			return;
 		}
-		if (what?.kind === 'card') m.addItem(i => i.setTitle('Open as a card').setIcon('square-kanban').onClick(() => this.openCard(what.id)));
-		else if (this.board && f.extension === 'md' && !this.store.owns(f.path)) m.addItem(i => i.setTitle('Make a card from this note').setIcon('square-kanban').onClick(() => fromNote(this, f)));
+		if (this.board && f.extension === 'md' && !this.store.owns(f.path)) m.addItem(i => i.setTitle('Make a card from this note').setIcon('square-kanban').onClick(() => fromNote(this, f)));
 	}
 
 	/* ---------------- settings, and small things remembered on this device only */
@@ -338,7 +349,8 @@ export default class WorkAssistantPlugin extends Plugin {
 		for (const p of [...this.popups].reverse()) p.finish();
 		fn();
 	}
-	async openNote(path: string, tab = false): Promise<void> {
+	/** Opens a file as plain text, or with `text` off the way a click on it does. */
+	async openNote(path: string, tab = false, text = true): Promise<void> {
 		const f = this.app.vault.getFileByPath(path);
 		if (!f) {
 			toast('That file is gone.');
@@ -346,7 +358,8 @@ export default class WorkAssistantPlugin extends Plugin {
 		}
 		/* never on top of the board itself */
 		const onBoard = !!this.app.workspace.getActiveViewOfType(BoardView);
-		await openText(this.app.workspace.getLeaf(tab || onBoard ? 'tab' : false), f);
+		const leaf = this.app.workspace.getLeaf(tab || onBoard ? 'tab' : false);
+		await (text ? openText(leaf, f) : leaf.openFile(f));
 	}
 
 	/* ---------------- popups */

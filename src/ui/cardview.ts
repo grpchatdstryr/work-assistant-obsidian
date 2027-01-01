@@ -36,7 +36,8 @@ function energyPill(el: HTMLElement, t: Card): void {
 	p.createSpan({ text: e[0] === 'easy' ? 'Super easy' : `${e[1]} energy` });
 }
 
-export function drawCard(plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean): HTMLElement {
+/** `box` puts the checkbox of a today card in front of the title, for a card in a note. */
+export function drawCard(plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean, box = false): HTMLElement {
 	const el = createEl('li', { cls: `wa-card ${tone(t)}`, attr: { tabindex: '0', 'data-id': t.id } });
 	named(el, `${t.title}, ${colName(t.status)}`, el);
 	hint(el, facts(t), { delay: 900 });
@@ -57,7 +58,9 @@ export function drawCard(plugin: WorkAssistantPlugin, t: Card, b: Board, today: 
 	else if (isStale(t)) pill(top, 'Stale', 'is-stale', t.staleMark ? 'You marked this stale' : 'Not changed in 7 days or more');
 	energyPill(top, t);
 	if (!top.childElementCount) top.remove();
-	el.createDiv({ cls: 'wa-card-title', text: bare(t.title) || t.title });
+	const head = box ? el.createDiv({ cls: 'wa-today-head' }) : el;
+	if (box) tick(plugin, head, t);
+	head.createDiv({ cls: 'wa-card-title', text: bare(t.title) || t.title });
 	if (bare(t.summary)) renderLine(plugin, el.createEl('p', { cls: 'wa-sum' }), bare(t.summary), b, t.path);
 	else {
 		const p = preview(plugin, t, b);
@@ -96,7 +99,7 @@ function wire(plugin: WorkAssistantPlugin, el: HTMLElement, id: string, bid: str
 	plugin.drag.source(el, id, bid, from);
 	const open = (e: MouseEvent | KeyboardEvent) => {
 		const t = plugin.store.cards.get(id);
-		if (t && Keymap.isModEvent(e)) void plugin.openNote(t.path, true);
+		if (t && Keymap.isModEvent(e)) void plugin.openNote(t.path, true, false);
 		else plugin.openCard(id);
 	};
 	el.addEventListener('click', e => {
@@ -109,7 +112,7 @@ function wire(plugin: WorkAssistantPlugin, el: HTMLElement, id: string, bid: str
 		const t = plugin.store.cards.get(id);
 		if (e.button !== 1 || !t || e.defaultPrevented || inBox(e.target) || (e.target as HTMLElement).closest('a, .wa-chip')) return;
 		e.preventDefault();
-		void plugin.openNote(t.path, true);
+		void plugin.openNote(t.path, true, false);
 	});
 	el.addEventListener('contextmenu', e => {
 		if (inBox(e.target)) return;

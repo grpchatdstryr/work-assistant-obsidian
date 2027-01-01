@@ -51,25 +51,41 @@ type LineKey = 'summary' | 'why' | 'next' | 'blockers';
 export class CardEditor extends Popup {
 	private comp = new Component();
 	private flags = new Set<Flag>();
-	private vals: Record<BigKey | LineKey | 'title' | 'due', string>;
-	private status: Status;
-	private energy: string;
+	private vals!: Record<BigKey | LineKey | 'title' | 'due', string>;
+	private status!: Status;
+	private energy!: string;
 	private tags!: ChipField;
 	private people!: ChipField;
 	private picker: LinkPicker;
 	private start = '';
 	private start0: Partial<CardData> = {};
-	private today0: boolean;
+	private today0!: boolean;
 	private err!: HTMLElement;
 	private saving = false;
+	/** In a tab: the card's fields as they were last drawn or saved, to see that something else changed it. */
+	private shown = '';
+	private last = '';
+	private failed = '';
+	private leaving = false;
 
 	constructor(
 		plugin: WorkAssistantPlugin,
 		private board: Board,
 		readonly id: string | null,
 		private pre: Prefill = {},
+		/** In a tab it saves by itself, like a note. No Save and no Cancel. */
+		private tab = false,
 	) {
-		super(plugin, id ? 'Edit card' : 'New card');
+		super(plugin, tab ? '' : id ? 'Edit card' : 'New card');
+		this.fill();
+		this.picker = new LinkPicker(plugin, () => this.board, id ?? '');
+		this.inner = () => this.picker.hide();
+		this.modalEl.addClass('wa-editor');
+		plugin.look(this.modalEl, board);
+	}
+	/** Takes everything over from the card. */
+	private fill(): void {
+		const { plugin, board, id, pre } = this;
 		const t: CardData = { ...emptyCard(), ...(id ? plugin.store.cards.get(id) : {}), ...(id ? {} : pre.card) };
 		this.vals = {
 			title: t.title, due: t.due, goal: t.goal, handoff: t.handoff, done: t.done, review: t.review, summary: t.summary, why: t.why, next: t.next, blockers: t.blockers,
@@ -80,11 +96,7 @@ export class CardEditor extends Popup {
 		const on: [Flag, boolean][] = [
 			['high', t.high], ['med', isMed(t)], ['low', isLow(t)], ['today', this.today0], ['tmr', isTmr(t)], ['later', t.later], ['stale', t.staleMark],
 		];
-		on.forEach(([k, v]) => v && this.flags.add(k));
-		this.picker = new LinkPicker(plugin, () => this.board, id ?? '');
-		this.inner = () => this.picker.hide();
-		this.modalEl.addClass('wa-editor');
-		plugin.look(this.modalEl, board);
+		this.flags = new Set(on.filter(x => x[1]).map(x => x[0]));
 	}
 	private get card(): Card | null {
 		return this.id ? (this.plugin.store.cards.get(this.id) ?? null) : null;
@@ -95,13 +107,73 @@ export class CardEditor extends Popup {
 
 	override onOpen(): void {
 		super.onOpen();
+		this.begin();
+		/* a card made from something else has things in it that are not saved yet */
+		if (!this.id && (this.pre.card || this.pre.today)) this.start = '';
+	}
+	private begin(): void {
 		this.comp.load();
 		this.build();
 		this.start0 = this.read();
 		this.start = JSON.stringify(this.start0);
-		/* a card made from something else has things in it that are not saved yet */
-		if (!this.id && (this.pre.card || this.pre.today)) this.start = '';
 		this.dirty = () => JSON.stringify(this.read()) !== this.start || this.flags.has('today') !== this.today0;
+	}
+
+	/* ---------------- the same editor in a tab */
+	mount(parent: HTMLElement): void {
+		/* not a popup here: without Obsidian's own frame around it */
+		this.modalEl.removeClass('modal');
+		this.modalEl.addClass('wa-in-tab');
+		parent.append(this.modalEl);
+		this.modalEl.addEventListener('keydown', e => e.key === 'Escape' && this.picker.hide());
+		this.begin();
+		this.shown = this.stamp(this.card);
+	}
+	/** Called every second. Saves once you stop typing, and shows what changed somewhere else once you are out of the box. */
+	async check(): Promise<void> {
+		if (!this.card || this.saving) return;
+		const now = JSON.stringify([this.read(), [...this.flags]]);
+		const still = now === this.last;
+		this.last = now;
+		if (this.dirty()) {
+			if (still && now !== this.failed && !(await this.write())) this.failed = now;
+			return;
+		}
+		const at = this.modalEl.doc.activeElement;
+		const typing = this.modalEl.contains(at) && !!at?.matches('textarea, [contenteditable="true"], input:not([type="checkbox"])');
+		if (!typing && this.shown !== this.stamp(this.card)) this.again();
+	}
+	/** You leave the tab: save what is left. */
+	async unmount(): Promise<void> {
+		this.leaving = true;
+		if (this.card && this.dirty()) await this.write();
+		this.picker.hide();
+		this.comp.unload();
+		this.modalEl.remove();
+	}
+	private again(): void {
+		const y = this.contentEl.scrollTop;
+		this.picker.hide();
+		this.comp.unload();
+		this.comp = new Component();
+		this.titleEl.empty();
+		this.clear();
+		this.board = this.plugin.store.boards.get(this.card?.board ?? '') ?? this.board;
+		this.plugin.look(this.modalEl, this.board);
+		this.fill();
+		this.begin();
+		this.shown = this.stamp(this.card);
+		this.contentEl.scrollTop = y;
+	}
+	/** Everything of a card that this editor shows. */
+	private stamp(t: Card | null, today?: boolean): string {
+		if (!t) return '';
+		const b = this.plugin.store.boards.get(t.board);
+		return JSON.stringify([t.board, today ?? (b && this.plugin.store.todayIds(b).includes(t.id)), ...Object.keys(this.start0).map(k => t[k as keyof CardData])]);
+	}
+	/** Archive and the like close the popup. A tab stays. */
+	override finish(): void {
+		if (!this.tab) super.finish();
 	}
 	override onClose(): void {
 		this.picker.hide();
@@ -120,6 +192,8 @@ export class CardEditor extends Popup {
 		const tw = this.field(el, 'Title', '', 'wa-title');
 		const title = this.input(tw, { value: this.vals.title, max: 160, placeholder: 'What needs doing' });
 		title.addEventListener('input', () => (this.vals.title = title.value));
+		/* a card always has a title */
+		if (this.tab) title.addEventListener('blur', () => !title.value.trim() && (title.value = this.vals.title = this.start0.title ?? ''));
 		if (!this.id || !this.vals.title) this.focus(title);
 
 		const fl = named(el.createDiv({ cls: 'wa-flags', attr: { role: 'group' } }), 'Priority and when');
@@ -221,6 +295,7 @@ export class CardEditor extends Popup {
 		this.extra(el, t);
 		this.err = el.createEl('p', { cls: 'wa-error', attr: { role: 'alert' } });
 
+		if (this.tab) return;
 		const { left, right } = this.bar();
 		if (t) {
 			const more = button(left, { icon: 'more-horizontal', kind: 'icon', label: 'More: open as a note, copy, archive, delete' });
@@ -490,17 +565,7 @@ export class CardEditor extends Popup {
 	/* ---------------- actions */
 	private more(e: MouseEvent, t: Card): void {
 		const m = new Menu();
-		m.addItem(i => i.setTitle('Open as a note').setIcon('file-text').onClick(() => this.plugin.leave(() => void this.plugin.openNote(t.path))));
-		m.addItem(i => i.setTitle('Copy as text').setIcon('copy').onClick(() => void copy(cardAsText({ ...t, ...this.read() }, this.board, s => plain(this.plugin, s, this.board)), 'Copied. Paste it in a chat, an email or an AI.')));
-		m.addItem(i =>
-			i
-				.setTitle(isArchived(t) ? 'Back to the board' : 'Archive')
-				.setIcon('archive')
-				.onClick(() => {
-					this.finish();
-					void (isArchived(t) ? this.plugin.act.restore(t.id) : this.plugin.act.archive(t.id));
-				}),
-		);
+		this.menu(m, t);
 		m.addSeparator();
 		m.addItem(i =>
 			i
@@ -514,11 +579,28 @@ export class CardEditor extends Popup {
 		);
 		m.showAtMouseEvent(e);
 	}
+	/** Also in the menu of a card's own tab. */
+	menu(m: Menu, t: Card): void {
+		m.addItem(i => i.setTitle('Open as a note').setIcon('file-text').onClick(() => this.plugin.leave(() => void this.plugin.openNote(t.path))));
+		m.addItem(i => i.setTitle('Copy as text').setIcon('copy').onClick(() => void copy(cardAsText({ ...t, ...this.read() }, this.board, s => plain(this.plugin, s, this.board)), 'Copied. Paste it in a chat, an email or an AI.')));
+		m.addItem(i =>
+			i
+				.setTitle(isArchived(t) ? 'Back to the board' : 'Archive')
+				.setIcon('archive')
+				.onClick(() => {
+					this.finish();
+					void (isArchived(t) ? this.plugin.act.restore(t.id) : this.plugin.act.archive(t.id));
+				}),
+		);
+	}
 	private read(): Partial<CardData> {
 		const f = this.flags;
 		const t = this.card;
+		const title = this.vals.title.replace(/\s+/g, ' ').trim();
+		/* the file is named after the title, so a tab waits until you are done with it */
+		const half = this.tab && !!this.start && (!title || (!this.leaving && !!this.contentEl.querySelector('.wa-title input:focus')));
 		return {
-			title: this.vals.title.replace(/\s+/g, ' ').trim(),
+			title: half ? (this.start0.title ?? '') : title,
 			status: this.status,
 			high: f.has('high'),
 			med: f.has('med'),
@@ -542,7 +624,7 @@ export class CardEditor extends Popup {
 	}
 	/** Ticking a box saves right away, without touching anything else that isn't saved. */
 	private saveTick(key: BigKey): void {
-		if (!this.id) return;
+		if (!this.id || this.tab) return;
 		const v = this.vals[key].trim();
 		this.start0 = { ...this.start0, [key]: v };
 		this.start = JSON.stringify(this.start0);
@@ -554,12 +636,17 @@ export class CardEditor extends Popup {
 			this.finish();
 			return;
 		}
-		const v = this.read();
-		if (!v.title) {
+		if (!this.read().title) {
 			this.err.setText('Add a title first.');
 			this.contentEl.querySelector<HTMLElement>('.wa-title input')?.focus();
 			return;
 		}
+		if (await this.write()) this.finish();
+	}
+	/** Saves what you changed, and nothing else. False when that didn't work. */
+	private async write(): Promise<boolean> {
+		const v = this.read();
+		const before = this.card;
 		const store = this.plugin.store;
 		const bid = this.board.id;
 		this.saving = true;
@@ -571,6 +658,8 @@ export class CardEditor extends Popup {
 			const named = names(v).filter(i => !names(was).includes(i) || !this.id);
 			if (!this.id || c.people || named.length) c.people = await this.peopleIds(withNamed(store.boards.get(bid) ?? this.board, v.people ?? [], [], named));
 			const want = this.flags.has('today');
+			/* what this save changes is on screen already. If something else changed too, it still has to be drawn */
+			if (before && this.shown === this.stamp(before)) this.shown = this.stamp({ ...before, ...c, people: named.length ? before.people : (c.people ?? before.people) }, want);
 			let id = this.id;
 			if (id) {
 				if (c.status) await store.place(id, c.status, store.column(bid, c.status).length, { ask: false });
@@ -585,10 +674,16 @@ export class CardEditor extends Popup {
 				const l = store.todayIds(b);
 				if (want !== l.includes(id)) await store.setToday(bid, want ? [...l, id] : l.filter(x => x !== id));
 			}
-			if (!this.id) toast(['Card added', v.title]);
-			this.finish();
+			if (!this.id) toast(['Card added', v.title ?? '']);
+			this.start0 = v;
+			this.start = JSON.stringify(v);
+			this.today0 = want;
+			this.err.setText('');
+			return true;
 		} catch (e) {
 			this.err.setText(`Not saved: ${say(e)}. Your text is still here. Try again, or copy it.`);
+			return false;
+		} finally {
 			this.saving = false;
 			if (this.mainButton) this.mainButton.disabled = false;
 		}
