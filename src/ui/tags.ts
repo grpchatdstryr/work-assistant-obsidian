@@ -9,8 +9,15 @@ export interface NavLook {
 	color: string;
 	back: string;
 	icon: string;
+	/** The tag its color comes from, when that is one it is in. */
+	via?: string;
 }
 export const tagLook: { from: (tag: string) => NavLook | null; parents: () => boolean } = { from: () => null, parents: () => false };
+/** Says which part of a tag's look another plugin sets, and when your own picks show. Notebook Navigator is the only one we read. */
+export const lookNote = (l: NavLook): string => {
+	const what = [l.color || l.back ? `color${l.via ? ` (from "${l.via}")` : ''}` : '', l.icon ? 'icon' : ''].filter(Boolean);
+	return `Notebook Navigator sets this tag's ${what.join(' and ')}, so its look is used. Your color and icon from here show once you remove ${what.length > 1 ? 'those' : 'that'} there.`;
+};
 /** What a card shows of a tag inside a tag: only its own name, "router" for "network/router", the way Notebook Navigator
     shows it in its list of files. Its setting to show the parents too is followed here as well. */
 export const tagName = (tag: string): string => (tagLook.parents() ? tag : tag.split('/').filter(Boolean).pop() ?? tag);
@@ -40,7 +47,7 @@ export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: ()
 	p.createSpan({ text: name });
 	if (onClick) {
 		p.addClass('is-click');
-		setTooltip(p, [name === tag ? '' : tag, st?.d, nav ? 'Its color comes from Notebook Navigator' : st?.d ? 'Click to change its look' : 'Click to change its color and icon'].filter(Boolean).join('. '));
+		setTooltip(p, [name === tag ? '' : tag, st?.d, nav ? 'Its look comes from Notebook Navigator' : st?.d ? 'Click to change its look' : 'Click to change its color and icon'].filter(Boolean).join('. '));
 		p.addEventListener('click', e => {
 			e.stopPropagation();
 			onClick();

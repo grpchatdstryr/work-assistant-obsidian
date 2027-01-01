@@ -1995,6 +1995,16 @@ body.wa-dragging * {
 	padding-top: 12px;
 	border-top: 1px solid var(--wa-line);
 }
+/* another plugin sets this tag's look */
+.wa .wa-from {
+	display: flex;
+	gap: 6px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+}
+.wa small.wa-from { color: var(--text-faint); }
+.wa .wa-from > .wa-ic { height: 1.5em; }
 .wa .wa-tagrow .wa-row button {
 	height: 28px;
 	font-size: var(--font-ui-smaller);

@@ -1,11 +1,11 @@
 /* Boards and tags: make a board, change it, delete it, get it back, and give tags a color, an icon and a note. */
-import { FileSystemAdapter } from 'obsidian';
+import { FileSystemAdapter, setTooltip } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, TagStyle } from '../core/types';
 import { ICON_WORDS } from '../core/iconwords';
 import { fmtD } from '../core/dates';
 import { Confirm, Popup, button, copy, icon, named, say, toast } from './kit';
-import { TAG_COLORS, tagLook, tagPill } from './tags';
+import { TAG_COLORS, lookNote, tagLook, tagPill } from './tags';
 
 export const LOOKS: [string, string][] = [
 	['', 'Your theme'],
@@ -188,7 +188,8 @@ export class TrashPopup extends Popup {
 export class TagsPopup extends Popup {
 	private picking = '';
 	private q = '';
-	private off: (() => void) | null = null;
+	private off: (() => void)[] = [];
+	private looks = '';
 	constructor(
 		plugin: WorkAssistantPlugin,
 		private bid: string,
@@ -199,12 +200,19 @@ export class TagsPopup extends Popup {
 	}
 	override onOpen(): void {
 		super.onOpen();
-		this.off = this.plugin.store.onChange(() => this.draw());
+		this.off = [
+			this.plugin.store.onChange(() => this.draw()),
+			/* you changed a tag in Notebook Navigator */
+			this.plugin.onRedraw(() => this.looks !== this.seen() && this.draw()),
+		];
 		this.draw();
 	}
 	override onClose(): void {
-		this.off?.();
+		this.off.forEach(f => f());
 		super.onClose();
+	}
+	private seen(): string {
+		return JSON.stringify([...this.plugin.store.tagCounts(this.bid).keys()].map(g => tagLook.from(g)));
 	}
 	private set(g: string, p: TagStyle): void {
 		const b = this.plugin.store.boards.get(this.bid);
@@ -227,11 +235,12 @@ export class TagsPopup extends Popup {
 		const typing = el.doc.activeElement;
 		if (typing?.instanceOf(HTMLInputElement) && el.contains(typing) && typing.dataset.note !== undefined) return;
 		const at = el.scrollTop;
+		this.looks = this.seen();
 		const all = [...this.plugin.store.tagCounts(b.id).keys()].sort();
 		const tags = this.only && all.includes(this.only) ? [this.only] : all;
 		this.titleEl.setText(this.only ? `Tag: ${this.only}` : 'Tags');
 		el.empty();
-		el.createEl('p', { cls: 'wa-dim', text: `Pick a color and an icon${this.only ? '' : ' for each tag'}, and add a short note. Tip: click any tag on a card to get here.${all.some(g => tagLook.from(g)) ? ' Tags with a look in Notebook Navigator use that one.' : ''}` });
+		el.createEl('p', { cls: 'wa-dim', text: `Pick a color and an icon${this.only ? '' : ' for each tag'}, and add a short note. Tip: click any tag on a card to get here.` });
 		if (this.only && all.length > 1)
 			button(el, {
 				text: 'Show all tags',
@@ -250,6 +259,9 @@ export class TagsPopup extends Popup {
 		const st: TagStyle = (Object.hasOwn(b.tagStyle, g) ? b.tagStyle[g] : undefined) ?? {};
 		const h = w.createDiv({ cls: 'wa-row' });
 		tagPill(h, g, b);
+		const nav = tagLook.from(g);
+		const full = !!this.only || this.picking === g;
+		if (nav && !full) setTooltip(h.createEl('small', { cls: 'wa-from', text: 'From Notebook Navigator' }), lookNote(nav));
 		h.createSpan({ cls: 'wa-gap' });
 		const pick = button(h, {
 			icon: st.i || 'smile-plus',
@@ -265,6 +277,11 @@ export class TagsPopup extends Popup {
 		d.dataset.note = '';
 		named(d, `Note for ${g}`);
 		d.addEventListener('change', () => this.set(g, { d: d.value.trim() }));
+		if (nav && full) {
+			const n = w.createDiv({ cls: 'wa-from' });
+			icon(n, 'info');
+			n.createSpan({ text: lookNote(nav) });
+		}
 		const sw = named(w.createDiv({ cls: 'wa-swatches', attr: { role: 'group' } }), `Color for ${g}`);
 		for (const c of ['', ...TAG_COLORS]) {
 			const x = sw.createEl('button', { cls: `wa-swatch${c ? ` wa-c-${c}` : ' is-none'}`, attr: { type: 'button', 'aria-label': c || 'No color', 'aria-pressed': String((st.c ?? '') === c) } });

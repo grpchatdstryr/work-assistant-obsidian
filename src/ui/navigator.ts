@@ -49,7 +49,7 @@ export class Navigator {
 		for (let up = tag; up.includes('/'); ) {
 			up = up.slice(0, up.lastIndexOf('/'));
 			const p = this.one(up);
-			if (p?.color) return { color: p.color, back: l?.back ?? '', icon: l?.icon ?? '' };
+			if (p?.color) return { color: p.color, back: l?.back ?? '', icon: l?.icon ?? '', via: up };
 		}
 		return l;
 	}
