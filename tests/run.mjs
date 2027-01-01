@@ -137,6 +137,7 @@ for (const [text, now, want, keep] of cases) {
 	for (const [s, pos, want] of [
 		['- a **b** *c*', 7, '•a **b** c'], ['- a **b** *c*', 2, '•a b c'], ['- a', 1, '- a'], ['# Big\n*a*', 5, '# Big\na'], ['# Big\n*a*', 6, 'Big\n*a*'], ['see https://a.com', 17, 'see https://a.com'], ['| a | b |\n| - | - |', 3, '| a | b |\n| - | - |'],
 	]) eq(see(s, pos), want, `cursor at ${pos} in ${JSON.stringify(s)}`);
+	eq(['javascript:alert(1)', 'JaVaScript:x', 'data:text/html,x', 'vbscript:x', 'https://a.b', 'note.md'].map(u => read(`[x](${u})`).filter(b => b.k === 'link').length), [0, 0, 0, 0, 1, 1], 'a link that runs something stays text');
 	eq(read('- a\n  - b\n    - c\n  - d\n\n- e\ntext\n  - f').filter(b => b.k === 'line').map(b => b.depth), [0, 1, 2, 1, 0, 0], 'how deep a list item is');
 }
 

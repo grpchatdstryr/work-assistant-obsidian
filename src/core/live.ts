@@ -29,6 +29,8 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)[^`]*$/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const TABLE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const LINK = /^(!?)\[([^\]\n]*)\]\([ \t]*<?([^)\s>]+)>?(?:[ \t]+"[^"]*")?[ \t]*\)/;
+/** An address that runs something when you click it. A card can come from anywhere, so that stays plain text. */
+const RUNS = /^[^a-z]*(javascript|vbscript|data):/i;
 const TAG = /^#([^\s#.,;:!?'"()[\]{}|\\`*=~<>]+)/;
 const WRAPS: [mark: string, cls: string][] = [['**', 'is-bold'], ['__', 'is-bold'], ['~~', 'is-struck'], ['==', 'is-lit'], ['*', 'is-slanted'], ['_', 'is-slanted']];
 const word = (c: string): boolean => /[\p{L}\p{N}_]/u.test(c);
@@ -93,7 +95,7 @@ function inline(s: string, i: number, end: number, off: number, names: Map<numbe
 			if (m) {
 				const [raw, bang = '', name = '', href = ''] = m;
 				if (bang) out.push({ k: 'draw', from: off + i, to: off + i + raw.length, raw, block: false });
-				else if (name.trim()) out.push({ k: 'link', from: off + i, to: off + i + raw.length, name, href });
+				else if (name.trim() && !RUNS.test(href)) out.push({ k: 'link', from: off + i, to: off + i + raw.length, name, href });
 				i += raw.length;
 				continue;
 			}

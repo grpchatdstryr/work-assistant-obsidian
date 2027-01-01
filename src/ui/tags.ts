@@ -119,7 +119,8 @@ export class ChipField {
 		this.draw();
 	}
 	/** What is picked, and what is still typed in the box. */
-	all(): string[] {
+	all(half = true): string[] {
+		if (!half) return [...this.vals];
 		const typed = this.o.clean(this.best());
 		return typed && !this.has(typed) ? [...this.vals, typed] : [...this.vals];
 	}

@@ -28,6 +28,10 @@ export class CardView extends FileView {
 	override getIcon(): string {
 		return 'square-check';
 	}
+	get board(): { id: string } | null {
+		const id = this.card?.board;
+		return id ? { id } : null;
+	}
 	private get card(): Card | null {
 		const what = this.file && this.plugin.store.whatIs(this.file.path);
 		return what?.kind === 'card' ? (this.plugin.store.cards.get(what.id) ?? null) : null;
@@ -37,6 +41,9 @@ export class CardView extends FileView {
 		this.contentEl.addClass('wa', 'wa-card-tab');
 		this.register(this.plugin.store.onChange(() => void this.draw()));
 		this.registerInterval(window.setInterval(() => void this.editor?.check(), 1000));
+		/* closing Obsidian, or going to another app on a phone, right after typing */
+		this.registerEvent(this.app.workspace.on('quit', t => t.addPromise(this.flush())));
+		this.registerDomEvent(this.contentEl.doc, 'visibilitychange', () => this.contentEl.doc.hidden && void this.flush());
 	}
 	override async onLoadFile(file: TFile): Promise<void> {
 		await super.onLoadFile(file);
@@ -54,14 +61,19 @@ export class CardView extends FileView {
 		super.onPaneMenu(menu, source);
 		if (this.card) this.editor?.menu(menu, this.card);
 	}
+	async flush(): Promise<void> {
+		await this.editor?.flush();
+	}
 	private async shut(): Promise<void> {
 		const e = this.editor;
+		const f = this.file;
 		this.editor = null;
-		await e?.unmount();
+		await e?.unmount(!f || this.app.vault.getFileByPath(f.path) !== f);
 	}
 	private async draw(): Promise<void> {
 		retitle(this);
-		if (this.editor && this.editor.id === this.card?.id) return;
+		/* a card that can't be read for a moment (half synced, say) keeps its editor while there is text in it that isn't saved */
+		if (this.editor && (this.editor.id === this.card?.id || this.editor.unsaved)) return;
 		await this.shut();
 		/* while the last card was saved, another draw may have been first */
 		if (this.editor) return;
@@ -72,6 +84,7 @@ export class CardView extends FileView {
 		if (t && b) {
 			this.editor = new CardEditor(this.plugin, b, t.id, {}, true);
 			this.editor.mount(this.contentEl);
+			if (this.app.workspace.getActiveViewOfType(CardView) === this) this.plugin.setBoard(b.id);
 		} else if (f && this.plugin.store.loaded) {
 			/* its top lines are broken, or it moved out of the cards folder */
 			this.contentEl.createEl('p', { cls: 'wa-dim', text: "This file can't be read as a card right now." });

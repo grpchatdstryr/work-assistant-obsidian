@@ -17,7 +17,7 @@ import { writeToday } from './dailynote';
 
 class PickCard extends FuzzySuggestModal<Card> {
 	constructor(
-		private plugin: WorkAssistantPlugin,
+		plugin: WorkAssistantPlugin,
 		what: string,
 		private cards: Card[],
 		private go: (t: Card) => void,

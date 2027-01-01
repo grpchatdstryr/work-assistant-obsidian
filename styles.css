@@ -2457,6 +2457,23 @@ body.wa-dragging * {
 	.wa .wa-short { display: inline; }
 	.wa .wa-key { display: none; }
 }
+/* a phone on its side is wide, but far too low for columns that scroll by themselves: the page scrolls, like when you hold it upright */
+@container wa (min-width: 720.1px) {
+	.is-phone .wa-root .wa-scroll {
+		display: block;
+		overflow: hidden auto;
+	}
+	.is-phone .wa-root .wa-scroll > * + * { margin-top: 10px; }
+	.is-phone .wa-root .wa-scroll > .wa-swipe-edges { margin-bottom: 0; }
+	.is-phone .wa-root .wa-scroll > .wa-swipe-edges + * { margin-top: 0; }
+	.is-phone .wa-root .wa-top {
+		max-height: none;
+		overflow: visible;
+	}
+	.is-phone .wa-root .wa-board { padding-bottom: 6px; }
+	.is-phone .wa-root .wa-col { flex: 0 0 300px; }
+	.is-phone .wa-root .wa-col > .wa-list { overflow: visible; }
+}
 @container wa (max-width: 440px) {
 	.wa-root button.wa-board-name {
 		flex: 1 1 0;
@@ -2554,7 +2571,7 @@ body.wa-dragging * {
 .is-phone.wa-dragging .wa-root .wa-board { scroll-snap-type: none; }
 .is-phone .wa-root .wa-col { scroll-snap-align: start; }
 /* src/ui/phone.ts: where a swipe opens Obsidian's side panels, also over the board */
-.wa-root .wa-edges {
+.wa-root .wa-swipe-edges {
 	position: sticky;
 	z-index: 1;
 	top: 12px;
@@ -2562,29 +2579,29 @@ body.wa-dragging * {
 	height: 0;
 	margin-bottom: calc(-1 * var(--wa-gap));
 }
-.wa-root .wa-edges > div {
+.wa-root .wa-swipe-edges > div {
 	position: absolute;
 	top: -12px;
 	left: -14px;
 	width: 20px;
 	height: var(--wa-h, 0);
 }
-.wa-root .wa-edges > .is-end {
+.wa-root .wa-swipe-edges > .is-end {
 	right: -14px;
 	left: auto;
 }
-.wa-dragging .wa-root .wa-edges > div { pointer-events: none; }
+.wa-dragging .wa-root .wa-swipe-edges > div { pointer-events: none; }
 @container wa (max-width: 720px) {
-	.wa-root .wa-edges {
+	.wa-root .wa-swipe-edges {
 		top: 10px;
 		margin-bottom: 0;
 	}
-	.wa-root .wa-scroll > .wa-edges + * { margin-top: 0; }
-	.wa-root .wa-edges > div {
+	.wa-root .wa-scroll > .wa-swipe-edges + * { margin-top: 0; }
+	.wa-root .wa-swipe-edges > div {
 		top: -10px;
 		left: -10px;
 	}
-	.wa-root .wa-edges > .is-end {
+	.wa-root .wa-swipe-edges > .is-end {
 		right: -10px;
 		left: auto;
 	}

@@ -104,6 +104,13 @@ export class Store {
 	/** A file changed somewhere. Look again soon, all changes of a moment together. */
 	touch(file: TAbstractFile, oldPath?: string): void {
 		if (!this.owns(file.path) && !(oldPath && this.owns(oldPath))) return;
+		/* a renamed file is still the same card. Known at once, not only after the next look */
+		if (oldPath)
+			for (const [p, key] of [...this.byPath])
+				if (p === oldPath || p.startsWith(`${oldPath}/`)) {
+					this.byPath.delete(p);
+					this.byPath.set(file.path + p.slice(oldPath.length), key);
+				}
 		if (file.path === this.path('INDEX.md') || file.path === this.path('AGENTS.md')) return;
 		if (this.bulk) return;
 		window.clearTimeout(this.timer);

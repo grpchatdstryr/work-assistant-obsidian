@@ -25,11 +25,18 @@ class CardInNote extends Component {
 		el.addClass('wa', 'wa-in-note');
 		this.list = el.createEl('ol', { cls: 'wa-list' });
 		/* the note around it would take the click for itself and show the link's text */
-		for (const k of ['mousedown', 'click']) this.list.addEventListener(k, e => e.stopPropagation());
+		for (const k of ['mousedown', 'click', 'contextmenu', 'beforeinput', 'input', 'paste', 'copy', 'cut']) this.list.addEventListener(k, e => e.stopPropagation());
 	}
 	override onload(): void {
+		live.add(this);
+		this.register(() => live.delete(this));
 		this.register(this.plugin.store.onChange(() => this.loadFile()));
 		this.register(this.plugin.onRedraw(() => this.loadFile()));
+	}
+	/** The plugin is switched off or updated: this card can't do anything any more. */
+	off(): void {
+		this.list.remove();
+		this.el.setText('Open this note again to see the card.');
 	}
 	loadFile(): void {
 		const { plugin } = this;
@@ -44,6 +51,8 @@ class CardInNote extends Component {
 		);
 	}
 }
+/** The cards that are in notes now. */
+const live = new Set<CardInNote>();
 /** Gives back the way to stop. */
 export function cardsInNotes(plugin: WorkAssistantPlugin): () => void {
 	const makers = (plugin.app as { embedRegistry?: { embedByExtension?: Record<string, Maker | undefined> } }).embedRegistry?.embedByExtension;
@@ -61,6 +70,7 @@ export function cardsInNotes(plugin: WorkAssistantPlugin): () => void {
 	makers.md = now;
 	return () => {
 		on = false;
+		live.forEach(c => c.off());
 		if (makers.md === now) makers.md = was;
 	};
 }

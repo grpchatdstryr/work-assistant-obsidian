@@ -122,7 +122,7 @@ export function ownSwipe(el: HTMLElement, on = true): void {
     opens its side panel like in a note. A tap goes through to what is under it. Gives back the way to stop. */
 export function edges(scroll: HTMLElement): () => void {
 	const { doc, win } = scroll;
-	const rail = scroll.createDiv({ cls: 'wa-edges', attr: { 'aria-hidden': 'true' } });
+	const rail = scroll.createDiv({ cls: 'wa-swipe-edges', attr: { 'aria-hidden': 'true' } });
 	scroll.prepend(rail);
 	rail.createDiv();
 	rail.createDiv({ cls: 'is-end' });

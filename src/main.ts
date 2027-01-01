@@ -88,7 +88,8 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.timeTypes();
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', leaf => {
-				if (leaf?.view instanceof BoardView && leaf.view.board) this.setBoard(leaf.view.board.id);
+				const v = leaf?.view;
+				if ((v instanceof BoardView || v instanceof CardView) && v.board) this.setBoard(v.board.id);
 			}),
 		);
 		this.registerEvent(this.app.workspace.on('editor-menu', (m, ed, ctx) => {
@@ -152,6 +153,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.registerInterval(window.setInterval(tick, 60_000));
 	}
 	override onunload(): void {
+		for (const l of this.app.workspace.getLeavesOfType(CARD_VIEW)) if (l.view instanceof CardView) void l.view.flush();
 		this.drag.cancel();
 		for (const p of [...this.popups].reverse()) p.finish();
 		this.store.close();

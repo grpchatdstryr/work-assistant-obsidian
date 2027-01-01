@@ -131,7 +131,11 @@ export class CardEditor extends Popup {
 	}
 	/** Called every second. Saves once you stop typing, and shows what changed somewhere else once you are out of the box. */
 	async check(): Promise<void> {
-		if (!this.card || this.saving) return;
+		if (this.saving) return;
+		if (!this.card) {
+			if (this.dirty()) this.err.setText("This file can't be read as a card right now. What you type is saved once it can.");
+			return;
+		}
 		const now = JSON.stringify([this.read(), [...this.flags]]);
 		const still = now === this.last;
 		this.last = now;
@@ -143,10 +147,22 @@ export class CardEditor extends Popup {
 		const typing = this.modalEl.contains(at) && !!at?.matches('textarea, [contenteditable="true"], input:not([type="checkbox"])');
 		if (!typing && this.shown !== this.stamp(this.card)) this.again();
 	}
-	/** You leave the tab: save what is left. */
-	async unmount(): Promise<void> {
+	/** Saves right now, also what you are in the middle of. */
+	async flush(): Promise<void> {
+		const t = this.card;
 		this.leaving = true;
-		if (this.card && this.dirty()) await this.write();
+		if (this.dirty() && !(t && this.gone(t)) && !(await this.write())) {
+			const text = cardAsText({ ...emptyCard(), ...t, ...this.read() }, this.board, s => plain(this.plugin, s, this.board));
+			toast(['Not saved', this.vals.title], () => copy(text, 'Text copied'), 'Copy the text');
+		}
+		this.leaving = false;
+	}
+	private gone(t: Card): boolean {
+		return !this.plugin.app.vault.getFileByPath(t.path);
+	}
+	/** You leave the tab. `deleted` when its file is gone: then there is nothing left to save. */
+	async unmount(deleted = false): Promise<void> {
+		if (!deleted) await this.flush();
 		this.picker.hide();
 		this.comp.unload();
 		this.modalEl.remove();
@@ -581,7 +597,7 @@ export class CardEditor extends Popup {
 	}
 	/** Also in the menu of a card's own tab. */
 	menu(m: Menu, t: Card): void {
-		m.addItem(i => i.setTitle('Open as a note').setIcon('file-text').onClick(() => this.plugin.leave(() => void this.plugin.openNote(t.path))));
+		m.addItem(i => i.setTitle('Open as a note').setIcon('file-text').onClick(() => void this.asNote(t)));
 		m.addItem(i => i.setTitle('Copy as text').setIcon('copy').onClick(() => void copy(cardAsText({ ...t, ...this.read() }, this.board, s => plain(this.plugin, s, this.board)), 'Copied. Paste it in a chat, an email or an AI.')));
 		m.addItem(i =>
 			i
@@ -593,21 +609,29 @@ export class CardEditor extends Popup {
 				}),
 		);
 	}
+	private async asNote(t: Card): Promise<void> {
+		/* a new title renames the file, so that comes first */
+		if (this.tab) await this.flush();
+		this.plugin.leave(() => void this.plugin.openNote(this.card?.path ?? t.path));
+	}
 	private read(): Partial<CardData> {
 		const f = this.flags;
 		const t = this.card;
 		const title = this.vals.title.replace(/\s+/g, ' ').trim();
 		/* the file is named after the title, so a tab waits until you are done with it */
-		const half = this.tab && !!this.start && (!title || (!this.leaving && !!this.contentEl.querySelector('.wa-title input:focus')));
+		const busy = this.tab && !!this.start && !this.leaving;
+		const on = (box: string) => busy && !!this.contentEl.querySelector(`${box} input:focus`);
+		const half = this.tab && !!this.start && (!title || on('.wa-title'));
 		return {
 			title: half ? (this.start0.title ?? '') : title,
 			status: this.status,
 			high: f.has('high'),
 			med: f.has('med'),
 			low: f.has('low'),
-			tags: [...new Set(this.tags.all())],
-			people: this.people.all(),
-			due: this.vals.due,
+			tags: [...new Set(this.tags.all(!busy))],
+			people: this.people.all(!busy),
+			/* a date box gives nothing, or the year 2, while you are typing in it */
+			due: on('.wa-due-row') && !/^[1-9]/.test(this.vals.due) ? (this.start0.due ?? '') : this.vals.due,
 			summary: this.vals.summary.trim(),
 			why: this.vals.why.trim(),
 			goal: this.vals.goal.trim(),
@@ -647,11 +671,12 @@ export class CardEditor extends Popup {
 	private async write(): Promise<boolean> {
 		const v = this.read();
 		const before = this.card;
-		const store = this.plugin.store;
+		const { store } = this.plugin;
 		const bid = this.board.id;
 		this.saving = true;
 		if (this.mainButton) this.mainButton.disabled = true;
 		try {
+			if (this.id && !before) throw new Error("its file is gone or can't be read right now");
 			const names = (x: Partial<CardData>) => peopleIn(parts(this.plugin, LINK_KEYS.map(k => x[k] ?? '').join('\n'), this.board));
 			const was = this.start0;
 			const c: Partial<CardData> = this.id ? Object.fromEntries(Object.entries(v).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k as keyof CardData]))) : v;
