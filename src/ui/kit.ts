@@ -134,7 +134,10 @@ export abstract class Popup extends Modal {
 	override onOpen(): void {
 		this.plugin.popups.add(this);
 		this.plugin.look(this.modalEl, this.plugin.board);
-		if (Platform.isPhone) this.unfollow = followKeyboard(this.modalEl);
+		if (!Platform.isPhone) return;
+		/* the little bar that says you can swipe this down */
+		this.modalEl.createDiv({ cls: 'wa-grab', attr: { 'aria-hidden': 'true' } });
+		this.unfollow = followKeyboard(this.modalEl);
 	}
 	override onClose(): void {
 		this.plugin.popups.delete(this);

@@ -1,5 +1,5 @@
 /* The board: a tab like any other in Obsidian. Header, timeline, six columns. */
-import { Component, ItemView, Menu, Scope, setTooltip } from 'obsidian';
+import { Component, ItemView, Menu, Platform, Scope, setTooltip } from 'obsidian';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
@@ -8,6 +8,7 @@ import { isOverdue, matches } from '../core/cards';
 import { isoD, newId, today0 } from '../core/dates';
 import { reviewDue } from '../core/reports';
 import { button, copyId, icon, inBox, named } from './kit';
+import { edges, ownSwipe } from './phone';
 import { cardKey, drawCard, drawToday, syncList } from './cardview';
 import { drawTimeline } from './timeline';
 import { SearchBox } from './search';
@@ -81,8 +82,8 @@ export class BoardView extends ItemView {
 	override async onOpen(): Promise<void> {
 		this.contentEl.empty();
 		this.contentEl.addClass('wa', 'wa-root');
-		/* phones: a sideways swipe scrolls the board and doesn't open a sidebar */
-		this.contentEl.dataset.ignoreSwipe = 'true';
+		/* a sideways swipe scrolls the board and doesn't open a side panel. On a phone only the board itself: the bar above it opens them, like in a note */
+		if (!Platform.isPhone) ownSwipe(this.contentEl);
 		this.addChild(this.desc);
 		this.register(this.plugin.store.onChange(() => this.redraw()));
 		this.register(this.plugin.onRedraw(() => this.redraw()));
@@ -221,6 +222,10 @@ export class BoardView extends ItemView {
 		const time = scroll.createDiv({ cls: 'wa-time wa-panel' });
 		const today = scroll.createDiv({ cls: 'wa-panel wa-only' });
 		const cols = scroll.createDiv({ cls: 'wa-board' });
+		if (Platform.isPhone) {
+			for (const x of [time, today, cols]) ownSwipe(x);
+			this.register(edges(scroll));
+		}
 		this.parts = { name, inbox, park, scroll, top, time, cols, today };
 		for (const [k, n] of COLS) {
 			const col = cols.createDiv({ cls: `wa-col is-${k}`, attr: { 'data-col': k } });

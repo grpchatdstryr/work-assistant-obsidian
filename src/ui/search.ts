@@ -1,9 +1,11 @@
 /* The search box on the board. Plain words search the cards. Pick a filter and it becomes a pill. Ported from
    Work Assistant's smart search. */
+import { Platform } from 'obsidian';
 import type { Filters, SavedSearch } from '../core/types';
 import { hasFilters, noFilters } from '../core/types';
 import { FILTER_NAMES, FILTER_VALUES, filterLabel } from '../core/cards';
 import { button, icon } from './kit';
+import { ownSwipe } from './phone';
 
 type Key = 't' | 'p' | 'e' | 'd';
 type Item = { kind: 'filter'; k: Key; v: string; label: string; group: string } | { kind: 'saved'; s: SavedSearch; label: string; group: string } | { kind: 'save'; label: string; group: string };
@@ -38,6 +40,12 @@ export class SearchBox {
 		this.list = this.el.createDiv({ cls: 'wa-search-list', attr: { role: 'listbox' } });
 		this.list.hide();
 		this.el.addEventListener('click', e => e.target === this.el && this.input.focus());
+		/* these move sideways themselves: a long row of filters, and the cursor while you type */
+		if (Platform.isPhone) {
+			ownSwipe(this.pills);
+			this.input.addEventListener('focus', () => ownSwipe(this.input));
+			this.input.addEventListener('blur', () => ownSwipe(this.input, false));
+		}
 		this.input.addEventListener('focus', () => this.open());
 		this.input.addEventListener('input', () => {
 			this.f.q = this.input.value;

@@ -1,5 +1,5 @@
-/* Phones and tablets: keeps a popup sitting right on top of the on-screen keyboard, and a notice out from under an open side
-   panel. The look is in styles.css, under "phones". */
+/* Phones and tablets: keeps a popup sitting right on top of the on-screen keyboard, a notice out from under an open side
+   panel, and a popup under your finger while you swipe it down. And swipes to the side panels. The look is in styles.css, under "phones". */
 import { roomNow } from '../core/keyboard';
 import type { Room } from '../core/keyboard';
 
@@ -22,8 +22,19 @@ export function followKeyboard(el: HTMLElement): () => void {
 	const { win, doc } = el;
 	const area = el.parentElement ?? doc.body;
 	let was = '';
+	let cover = 0;
+	/* Obsidian lets you swipe a sheet down to close it, and the keyboard goes away during that swipe. Following it then would
+	   pull the sheet away from your finger. So while a finger is down, and until Obsidian's own animation after it is over, the
+	   sheet keeps its size and its place: this is how tall its area was when the finger came down */
+	let held: number | null = null;
+	let settle = 0;
 	const look = () => {
 		if (!el.isConnected) return;
+		if (held !== null) {
+			el.setCssProps({ '--wa-kb': `${Math.max(0, cover + area.offsetHeight - held)}px` });
+			was = '';
+			return;
+		}
 		const at = doc.activeElement;
 		const r = room(win, area.getBoundingClientRect().bottom);
 		const open = r.open && types(at);
@@ -31,6 +42,7 @@ export function followKeyboard(el: HTMLElement): () => void {
 		const now = [r.cover, r.top, tall, open].join();
 		if (now === was) return;
 		was = now;
+		cover = r.cover;
 		el.setCssProps({ '--wa-kb': `${r.cover}px`, '--wa-vt': `${r.top}px`, '--wa-room': `${tall}px` });
 		el.toggleClass('is-typing', open);
 		el.toggleClass('is-tight', open && tall < 340);
@@ -49,6 +61,34 @@ export function followKeyboard(el: HTMLElement): () => void {
 			timers.add(t);
 		}
 	};
+	const down = (e: TouchEvent) => {
+		win.clearTimeout(settle);
+		held ??= area.offsetHeight;
+		const from = e.touches[0]?.clientY ?? 0;
+		let moved = false;
+		const on = e.target;
+		const move = (x: TouchEvent) => {
+			if (Math.abs((x.touches[0]?.clientY ?? from) - from) > 8) moved = true;
+		};
+		const up = (x: TouchEvent) => {
+			if (x.touches.length) return;
+			on?.removeEventListener('touchmove', move as EventListener);
+			for (const k of ['touchend', 'touchcancel']) on?.removeEventListener(k, up as EventListener);
+			const free = () => {
+				held = null;
+				el.toggleClass('is-settling', moved);
+				look();
+				settle = win.setTimeout(() => el.removeClass('is-settling'), 260);
+			};
+			win.clearTimeout(settle);
+			if (moved) settle = win.setTimeout(free, 450);
+			else free();
+		};
+		/* on the thing you touched: it hears the end even when a tap redraws the popup and takes it away */
+		on?.addEventListener('touchmove', move as EventListener, { passive: true });
+		for (const k of ['touchend', 'touchcancel']) on?.addEventListener(k, up as EventListener, { passive: true });
+	};
+	area.addEventListener('touchstart', down, { passive: true, capture: true });
 	const v = win.visualViewport;
 	const sized = new ResizeObserver(look);
 	sized.observe(area);
@@ -62,6 +102,8 @@ export function followKeyboard(el: HTMLElement): () => void {
 	soon();
 	return () => {
 		timers.forEach(t => win.clearTimeout(t));
+		win.clearTimeout(settle);
+		area.removeEventListener('touchstart', down, { capture: true });
 		sized.disconnect();
 		vars.disconnect();
 		v?.removeEventListener('resize', look);
@@ -70,6 +112,30 @@ export function followKeyboard(el: HTMLElement): () => void {
 		doc.removeEventListener('focusin', soon);
 		doc.removeEventListener('focusout', soon);
 	};
+}
+/** Tells Obsidian that a sideways swipe on this is not for its side panels. */
+export function ownSwipe(el: HTMLElement, on = true): void {
+	if (on) el.dataset.ignoreSwipe = 'true';
+	else delete el.dataset.ignoreSwipe;
+}
+/** A thin strip along both edges of the screen, over the board. A swipe that starts there doesn't touch the board, so Obsidian
+    opens its side panel like in a note. A tap goes through to what is under it. Gives back the way to stop. */
+export function edges(scroll: HTMLElement): () => void {
+	const { doc, win } = scroll;
+	const rail = scroll.createDiv({ cls: 'wa-edges', attr: { 'aria-hidden': 'true' } });
+	scroll.prepend(rail);
+	rail.createDiv();
+	rail.createDiv({ cls: 'is-end' });
+	rail.addEventListener('click', e => {
+		e.stopPropagation();
+		rail.hide();
+		const at = doc.elementFromPoint(e.clientX, e.clientY);
+		rail.show();
+		at?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, view: win }));
+	});
+	const sized = new ResizeObserver(() => rail.setCssProps({ '--wa-h': `${scroll.clientHeight}px` }));
+	sized.observe(scroll);
+	return () => sized.disconnect();
 }
 /** With a side panel open, Obsidian pushes the page you were on aside, and it lies over part of a notice. This keeps the
     whole notice in the part you can see, for as long as it shows. It looks at what is really on top, so it works for both panels. */

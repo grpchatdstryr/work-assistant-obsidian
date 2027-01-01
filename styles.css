@@ -2501,6 +2501,42 @@ body.wa-dragging * {
 .is-phone .wa-root .wa-board { scroll-snap-type: x mandatory; }
 .is-phone.wa-dragging .wa-root .wa-board { scroll-snap-type: none; }
 .is-phone .wa-root .wa-col { scroll-snap-align: start; }
+/* src/ui/phone.ts: where a swipe opens Obsidian's side panels, also over the board */
+.wa-root .wa-edges {
+	position: sticky;
+	z-index: 1;
+	top: 12px;
+	flex: none;
+	height: 0;
+	margin-bottom: calc(-1 * var(--wa-gap));
+}
+.wa-root .wa-edges > div {
+	position: absolute;
+	top: -12px;
+	left: -14px;
+	width: 20px;
+	height: var(--wa-h, 0);
+}
+.wa-root .wa-edges > .is-end {
+	right: -14px;
+	left: auto;
+}
+.wa-dragging .wa-root .wa-edges > div { pointer-events: none; }
+@container wa (max-width: 720px) {
+	.wa-root .wa-edges {
+		top: 10px;
+		margin-bottom: 0;
+	}
+	.wa-root .wa-scroll > .wa-edges + * { margin-top: 0; }
+	.wa-root .wa-edges > div {
+		top: -10px;
+		left: -10px;
+	}
+	.wa-root .wa-edges > .is-end {
+		right: -10px;
+		left: auto;
+	}
+}
 /* room under the last card, so Obsidian's floating buttons don't lie on it */
 .is-phone .wa-root .wa-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 600px) {
@@ -2536,6 +2572,21 @@ body.wa-dragging * {
 	padding: 0;
 	border-bottom-left-radius: 0;
 	border-bottom-right-radius: 0;
+}
+/* you let go: back onto the edge of the screen, now that the keyboard is gone */
+.is-phone .modal.wa-popup.is-settling { transition: margin-bottom 0.2s ease-out; }
+/* you can swipe it down */
+.is-phone .modal.wa-popup .wa-grab {
+	position: absolute;
+	z-index: 1;
+	top: 6px;
+	left: calc(50% - 18px);
+	width: 36px;
+	height: 5px;
+	border-radius: 3px;
+	background: var(--text-faint);
+	opacity: 0.6;
+	pointer-events: none;
 }
 /* Obsidian's round X is 43px wide, 12px from the top and 16px from the side. The title row leaves that corner free */
 .is-phone .modal.wa-popup .modal-header {
