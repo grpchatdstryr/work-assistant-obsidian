@@ -2365,6 +2365,7 @@ body.wa-dragging * {
 		overflow: visible;
 	}
 	.wa-root .wa-board {
+		--wa-colw: min(82cqw, 320px);
 		align-items: stretch;
 		padding-bottom: 6px;
 		scroll-snap-type: x proximity;
@@ -2374,8 +2375,14 @@ body.wa-dragging * {
 		scroll-padding-inline: 10px;
 	}
 	.wa-root .wa-col {
-		flex: 0 0 min(82cqw, 320px);
+		flex: 0 0 var(--wa-colw);
 		scroll-snap-align: start;
+	}
+	/* on a phone the last column can stand at the left edge too, like every other one */
+	.is-phone .wa-root .wa-board { padding-inline-end: 0; }
+	.is-phone .wa-root .wa-board::after {
+		flex: 0 0 calc(100cqw - var(--wa-colw) - 10px - var(--wa-gap));
+		content: "";
 	}
 	.wa-root .wa-col > .wa-list {
 		overflow: visible;
@@ -2476,6 +2483,10 @@ body.wa-dragging * {
 	--icon-size: 16px;
 }
 .is-mobile .wa .wa-chips input[type="text"] { height: 28px; }
+/* a swipe always ends at the start of a column. Not while you drag a card: then the board follows your finger */
+.is-phone .wa-root .wa-board { scroll-snap-type: x mandatory; }
+.is-phone.wa-dragging .wa-root .wa-board { scroll-snap-type: none; }
+.is-phone .wa-root .wa-col { scroll-snap-align: start; }
 /* room under the last card, so Obsidian's floating buttons don't lie on it */
 .is-phone .wa-root .wa-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 600px) {
