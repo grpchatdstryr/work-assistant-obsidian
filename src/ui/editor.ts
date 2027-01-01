@@ -12,7 +12,7 @@ import { LINK_KEYS, peopleIn, withNamed } from '../core/links';
 import { Popup, button, copy, copyId, dateBox, grow, icon, named, say, toast } from './kit';
 import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, caretTop, lettersBefore, parts, plain, renderLine, renderMarkdown } from './text';
 import { LiveBox } from './live';
-import { ChipField, suggestTags, tagPill } from './tags';
+import { ChipField, shortTag, suggestTags, tagPill } from './tags';
 
 export const ENERGY: [Energy, string, string][] = [
 	['high', 'High', 'zap'],
@@ -405,7 +405,8 @@ export class CardEditor extends Popup {
 			clean: v => v.trim().replace(/^#/, '').toLowerCase(),
 			suggest: (q, have) => suggestTags(store.tagCounts(this.board.id), q.replace(/^#/, ''), have),
 			fresh: q => (store.tagCounts(this.board.id).has(q.replace(/^#/, '').toLowerCase()) ? '' : `New tag: ${q.replace(/^#/, '').toLowerCase()}`),
-			draw: (el, v) => void tagPill(el, v, now()),
+			label: (v, q) => shortTag(v, store.tagCounts(this.board.id).keys(), q.replace(/^#/, '')),
+			draw: (el, v) => void tagPill(el, v, now(), undefined, shortTag(v, [...store.tagCounts(this.board.id).keys(), ...(this.tags?.all() ?? src.tags)])),
 		});
 		const pw = this.field(w, 'People');
 		this.people = new ChipField(pw, {

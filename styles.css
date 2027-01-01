@@ -2344,9 +2344,10 @@ body.wa-dragging * {
 		align-items: stretch;
 		padding-bottom: 6px;
 		scroll-snap-type: x proximity;
-	}
-	body:not(.wa-dragging) .wa-root .wa-board {
-		scroll-padding-inline: 2px;
+		/* the columns slide under the edges of the screen, and the first one still lines up with what is above it */
+		margin-inline: -10px;
+		padding-inline: 10px;
+		scroll-padding-inline: 10px;
 	}
 	.wa-root .wa-col {
 		flex: 0 0 min(82cqw, 320px);
@@ -2406,6 +2407,41 @@ body.wa-dragging * {
 .is-mobile .wa button.wa-option {
 	height: 32px;
 }
+/* a picked tag or person takes up as much of its box as on a computer, about 60% */
+.is-mobile .wa .wa-chipv {
+	gap: 0;
+	max-width: 100%;
+}
+.is-mobile .wa .wa-chipv button.wa-chipv-name {
+	min-width: 0;
+	min-height: 28px;
+	padding: 0;
+	white-space: normal;
+}
+.is-mobile .wa .wa-chipv .wa-pill.wa-tag,
+.is-mobile .wa .wa-chipv.is-person button.wa-chipv-name {
+	min-height: 28px;
+	padding: 2px 11px;
+	border-radius: 14px;
+	font-size: var(--font-ui-smaller);
+}
+.is-mobile .wa .wa-chipv.is-person button.wa-chipv-name { border: 1px solid var(--wa-line); }
+.is-mobile .wa button.wa-chipv-x {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	min-height: 0;
+	--icon-size: 14px;
+}
+.is-mobile .wa .wa-chipv button.wa-chipv-x {
+	width: 34px;
+	height: 34px;
+	margin-block: -3px;
+	--icon-size: 16px;
+}
+.is-mobile .wa .wa-chips input[type="text"] { height: 28px; }
+/* room under the last card, so Obsidian's floating buttons don't lie on it */
+.is-phone .wa-root .wa-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 600px) {
 	.modal.wa-popup {
 		width: 100%;

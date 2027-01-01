@@ -12,7 +12,7 @@ import { dailyText, reportRange, reportText } from '../core/reports';
 import { slug } from '../core/format';
 import { Popup, button, copy, icon, named, pill, say, segment, toast } from './kit';
 import { plain, renderLine, renderMarkdown } from './text';
-import { suggestTags } from './tags';
+import { shortTag, suggestTags } from './tags';
 
 /* ---------------- quick add */
 export interface QuickAddStart {
@@ -160,7 +160,7 @@ export class QuickAddPopup extends Popup {
 		this.opts.empty();
 		this.hits.forEach((h, i) => {
 			const b = this.opts.createEl('button', { cls: `wa-option${i === this.at ? ' is-on' : ''}`, attr: { type: 'button', tabindex: '-1' } });
-			b.setText(h.startsWith('@') ? `@${personName(this.now, h.slice(1))}` : h);
+			b.setText(h.startsWith('@') ? `@${personName(this.now, h.slice(1))}` : `#${shortTag(h.slice(1), this.plugin.store.tagCounts(this.board.id).keys(), q)}`);
 			b.addEventListener('mousedown', e => e.preventDefault());
 			b.addEventListener('click', () => this.pick(h));
 		});

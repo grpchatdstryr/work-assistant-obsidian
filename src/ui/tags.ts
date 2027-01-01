@@ -14,8 +14,13 @@ export const tagLook: { from: (tag: string) => NavLook | null; parents: () => bo
 /** What a card shows of a tag inside a tag: only its own name, "router" for "network/router", the way Notebook Navigator
     shows it in its list of files. Its setting to show the parents too is followed here as well. */
 export const tagName = (tag: string): string => (tagLook.parents() ? tag : tag.split('/').filter(Boolean).pop() ?? tag);
+/** The same where you pick one, with the whole name when the short one fits two tags, or when what you typed is in the rest of it. */
+export const shortTag = (tag: string, all: Iterable<string>, q = ''): string => {
+	const n = tagName(tag);
+	return !n.includes(q.trim().toLowerCase()) || [...all].some(g => g !== tag && tagName(g) === n) ? tag : n;
+};
 /** With a click it is on a card. Without, it is where you pick or edit tags, and there the whole name counts. */
-export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: () => void): HTMLElement {
+export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: () => void, name = onClick ? tagName(tag) : tag): HTMLElement {
 	const st = Object.hasOwn(b.tagStyle, tag) ? b.tagStyle[tag] : undefined;
 	const color = st?.c && TAG_COLORS.includes(st.c) ? ` wa-c-${st.c}` : '';
 	const nav = tagLook.from(tag);
@@ -32,7 +37,6 @@ export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: ()
 			}
 		}
 	} else if (st?.i) icon(p, st.i);
-	const name = onClick ? tagName(tag) : tag;
 	p.createSpan({ text: name });
 	if (onClick) {
 		p.addClass('is-click');
@@ -41,7 +45,7 @@ export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: ()
 			e.stopPropagation();
 			onClick();
 		});
-	}
+	} else if (name !== tag) setTooltip(p, tag);
 	return p;
 }
 /** Tags on a board that fit what is typed, most used first. */
@@ -62,6 +66,8 @@ export interface ChipFieldOptions {
 	/** The line that offers to make a new one, or '' when it exists. */
 	fresh: (q: string) => string;
 	draw?: (el: HTMLElement, v: string) => void;
+	/** What a suggestion is called, when that is not what it adds. */
+	label?: (v: string, q: string) => string;
 	open?: (v: string) => void;
 	onChange?: () => void;
 	id?: string;
@@ -127,7 +133,7 @@ export class ChipField {
 	private draw(): void {
 		this.box.querySelectorAll('.wa-chipv').forEach(x => x.remove());
 		for (const v of this.vals) {
-			const c = createSpan({ cls: 'wa-chipv' });
+			const c = createSpan({ cls: `wa-chipv is-${this.o.name}` });
 			const n = c.createEl('button', { cls: 'wa-chipv-name', attr: { type: 'button' } });
 			if (this.o.draw) this.o.draw(n, v);
 			else n.setText(v);
@@ -144,7 +150,7 @@ export class ChipField {
 	private find(): void {
 		const q = this.input.value.trim();
 		const l = this.o.suggest(q, this.vals);
-		this.opts = l.map(v => ({ v, label: v }));
+		this.opts = l.map(v => ({ v, label: this.o.label?.(v, q) ?? v }));
 		const n = q ? this.o.fresh(q) : '';
 		if (n) this.opts.push({ v: q, label: n });
 		if (!q) {
@@ -165,6 +171,7 @@ export class ChipField {
 		this.list.empty();
 		this.opts.forEach((x, i) => {
 			const b = this.list.createEl('button', { cls: `wa-option${i === this.on ? ' is-on' : ''}`, text: x.label, attr: { type: 'button', tabindex: '-1' } });
+			if (x.label.length < x.v.length) setTooltip(b, x.v);
 			b.addEventListener('mousedown', e => e.preventDefault());
 			b.addEventListener('click', () => {
 				this.input.value = '';
