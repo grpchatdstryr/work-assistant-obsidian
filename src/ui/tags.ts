@@ -13,10 +13,11 @@ export interface NavLook {
 	via?: string;
 }
 export const tagLook: { from: (tag: string) => NavLook | null; parents: () => boolean } = { from: () => null, parents: () => false };
-/** Says which part of a tag's look another plugin sets, and when your own picks show. Notebook Navigator is the only one we read. */
+const both = (l: NavLook, color: string, icon: string): string => [l.color || l.back ? color : '', l.icon ? icon : ''].filter(Boolean).join(' and ');
+/** Says which part of a tag's look another plugin sets, and when your own pick shows. Notebook Navigator is the only one we read. */
 export const lookNote = (l: NavLook): string => {
-	const what = [l.color || l.back ? `color${l.via ? ` (from "${l.via}")` : ''}` : '', l.icon ? 'icon' : ''].filter(Boolean);
-	return `Notebook Navigator sets this tag's ${what.join(' and ')}, so its look is used. Your color and icon from here show once you remove ${what.length > 1 ? 'those' : 'that'} there.`;
+	const two = !!(l.color || l.back) && !!l.icon;
+	return `Notebook Navigator sets this tag's ${both(l, `color${l.via ? ` (from "${l.via}")` : ''}`, 'icon')}. Your own ${both(l, 'color', 'icon')} from here ${two ? 'show once you remove those' : 'shows once you remove that'} there.`;
 };
 /** What a card shows of a tag inside a tag: only its own name, "router" for "network/router", the way Notebook Navigator
     shows it in its list of files. Its setting to show the parents too is followed here as well. */
@@ -31,23 +32,23 @@ export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: ()
 	const st = Object.hasOwn(b.tagStyle, tag) ? b.tagStyle[tag] : undefined;
 	const color = st?.c && TAG_COLORS.includes(st.c) ? ` wa-c-${st.c}` : '';
 	const nav = tagLook.from(tag);
-	const p = parent.createSpan({ cls: `wa-pill wa-tag${nav ? ` is-nav${nav.color ? ' has-c' : ''}${nav.back ? ' has-b' : ''}` : color}` });
-	if (nav) {
-		p.setCssProps({ '--wa-nc': nav.color || 'inherit', '--wa-nb': nav.back || 'transparent' });
-		if (nav.icon) {
-			const own = nav.icon.replace(/^emoji[-:]/, '');
-			const i = icon(p, own);
-			/* an icon from a pack we don't have stays empty. an emoji is its own picture */
-			if (!i.childElementCount) {
-				if (/\p{Extended_Pictographic}/u.test(own)) i.setText(own);
-				else i.remove();
-			}
+	/* color and icon each on their own: what Notebook Navigator sets wins, and yours fills in the rest */
+	const theirs = !!nav && !!(nav.color || nav.back);
+	const p = parent.createSpan({ cls: `wa-pill wa-tag${theirs ? `${nav.color ? ' has-c' : ''}${nav.back ? ' has-b' : ''}` : color}` });
+	if (theirs) p.setCssProps({ '--wa-nc': nav.color || 'inherit', '--wa-nb': nav.back || 'transparent' });
+	if (nav?.icon) {
+		const own = nav.icon.replace(/^emoji[-:]/, '');
+		const i = icon(p, own);
+		/* an icon from a pack we don't have stays empty. an emoji is its own picture */
+		if (!i.childElementCount) {
+			if (/\p{Extended_Pictographic}/u.test(own)) i.setText(own);
+			else i.remove();
 		}
 	} else if (st?.i) icon(p, st.i);
 	p.createSpan({ text: name });
 	if (onClick) {
 		p.addClass('is-click');
-		setTooltip(p, [name === tag ? '' : tag, st?.d, nav ? 'Its look comes from Notebook Navigator' : st?.d ? 'Click to change its look' : 'Click to change its color and icon'].filter(Boolean).join('. '));
+		setTooltip(p, [name === tag ? '' : tag, st?.d, nav ? `Its ${both(nav, 'color', 'icon')} ${theirs && nav.icon ? 'come' : 'comes'} from Notebook Navigator` : st?.d ? 'Click to change its look' : 'Click to change its color and icon'].filter(Boolean).join('. '));
 		p.addEventListener('click', e => {
 			e.stopPropagation();
 			onClick();

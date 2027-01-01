@@ -76,7 +76,7 @@ The plugin changes only the lines it has to. Properties and text it doesn't know
 
 **Writing in a card:** the big text boxes work like a note in live preview. Lists, boxes, links and bold text are drawn while you type, and the marks show where your cursor is. You can switch that off in the settings.
 
-**Tag colors:** with Notebook Navigator, tags on your cards take the color and icon you gave them there. The window for a tag says so when that happens. A tag without one uses the board's own. A tag inside a tag shows only its own name on a card, `router` for `network/router`, like in Notebook Navigator's list of files. Point at it to see the whole name. If you set Notebook Navigator to show parent tags, the cards do too.
+**Tag colors:** with Notebook Navigator, tags on your cards take the color and icon you gave them there. What you didn't set there comes from the board's own tag colors, and the window for a tag says which is which. A tag inside a tag shows only its own name on a card, `router` for `network/router`, like in Notebook Navigator's list of files. Point at it to see the whole name. If you set Notebook Navigator to show parent tags, the cards do too.
 
 **Too many tags in your tag list?** With [Notebook Navigator](https://github.com/johansan/notebook-navigator), put `/Work Assistant` in its "Hide folders" setting. The boards still work, and their tags and untagged notes leave the list.
 
