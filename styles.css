@@ -334,7 +334,7 @@
 }
 /* links inside the vault look like links do everywhere in Obsidian: a note always, a card and a person inside an open card */
 .wa .wa-chip.is-note,
-.wa-editor .wa-view .wa-chip:not(.is-web) {
+.wa-editor :is(.wa-view, .wa-live) .wa-chip:not(.is-web) {
 	display: inline;
 	padding: 0;
 	border-radius: 0;
@@ -346,13 +346,13 @@
 	overflow-wrap: anywhere;
 }
 .wa .wa-chip.is-note:hover,
-.wa-editor .wa-view .wa-chip:not(.is-web):hover {
+.wa-editor :is(.wa-view, .wa-live) .wa-chip:not(.is-web):hover {
 	background: none;
 	color: var(--link-color-hover, var(--text-accent-hover));
 	text-decoration-line: var(--link-decoration-hover, underline);
 }
 .wa .wa-chip.is-note > .wa-ic,
-.wa-editor .wa-view .wa-chip:not(.is-web) > .wa-ic {
+.wa-editor :is(.wa-view, .wa-live) .wa-chip:not(.is-web) > .wa-ic {
 	display: none;
 }
 .wa .wa-chip.is-note.is-new {
@@ -412,10 +412,36 @@ body:has(.modal.wa-popup) .popover.hover-popover {
 	color: color-mix(in srgb, var(--wa-accent) 80%, var(--text-normal));
 	font-weight: var(--font-semibold);
 }
-.notice .wa-undo {
-	margin-inline-start: 12px;
-	height: 26px;
+/* a notice with a button: the text left, the button right, however long the card's title is */
+.notice .wa-toast {
+	display: flex;
+	align-items: center;
+	gap: 12px;
 }
+.notice .wa-toast-text {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.notice .wa-toast-about {
+	display: -webkit-box;
+	overflow: hidden;
+	opacity: 0.75;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+.notice button.wa-undo {
+	flex: none;
+	height: 26px;
+	padding: 0 10px;
+	border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+	box-shadow: none;
+	background: transparent;
+	color: inherit;
+	font-size: var(--font-ui-smaller);
+}
+.notice button.wa-undo:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.is-mobile .notice button.wa-undo { height: 34px; }
 .wa-mirror {
 	position: fixed;
 	visibility: hidden;
@@ -1227,6 +1253,19 @@ body.wa-dragging * {
 	min-width: 0;
 	font-size: var(--font-ui-small);
 }
+/* done, like a ticked task in a note */
+.wa .wa-today-item.is-done .wa-card-title {
+	color: var(--checklist-done-color, var(--text-muted));
+	text-decoration: line-through;
+}
+.wa .wa-tick {
+	display: flex;
+	flex: none;
+	margin: -6px -2px -6px -6px;
+	padding: 7px 4px 7px 6px;
+	cursor: var(--cursor-link, pointer);
+}
+.wa .wa-tick input { margin: 0; }
 .wa .wa-today-acts {
 	display: flex;
 	flex: none;
@@ -2092,6 +2131,109 @@ body.wa-dragging * {
 .wa-editor .wa-field > textarea { padding: 8px 12px; }
 .wa-editor .wa-view.markdown-rendered > :first-child { margin-top: 0; }
 .wa-editor .wa-view.markdown-rendered > :last-child { margin-bottom: 0; }
+/* the big box: one editor, with the marks showing only where the cursor is (src/ui/live.ts). Going in and out changes
+   nothing but the color of its edge */
+.wa-editor .wa-live .cm-editor {
+	max-height: max(160px, 60vh);
+	border: var(--input-border-width, 1px) solid var(--background-modifier-border);
+	border-radius: var(--input-radius, 5px);
+	outline: none;
+	background: var(--background-modifier-form-field);
+	color: var(--text-normal);
+	font-size: inherit;
+	cursor: text;
+}
+.wa-editor .wa-live .cm-editor:is(:hover, .cm-focused) {
+	border-color: var(--background-modifier-border-hover);
+	outline: none;
+}
+.wa-editor .wa-live .cm-scroller {
+	overflow: auto;
+	font-family: inherit;
+	line-height: 1.5;
+}
+.wa-editor .wa-live .cm-content {
+	min-height: calc(var(--wa-rows, 2) * 1.5em + 16px);
+	padding: 8px 0;
+	caret-color: var(--caret-color, var(--text-normal));
+}
+.wa-editor .wa-live .cm-line { padding: 0 12px; }
+.wa-editor .wa-live .cm-placeholder {
+	color: var(--text-faint);
+	white-space: pre-wrap;
+}
+.wa-live .is-bold { font-weight: var(--bold-weight, 600); }
+.wa-live .is-slanted { font-style: italic; }
+.wa-live .is-struck { text-decoration: line-through; }
+.wa-live .is-lit { background: var(--text-highlight-bg); }
+.wa-live .is-faint { color: var(--text-faint); }
+.wa-live .is-hashtag { color: var(--tag-color, var(--text-accent)); }
+.wa-live .is-code {
+	padding: 0.1em 0.3em;
+	border-radius: var(--code-radius, 4px);
+	background: var(--code-background);
+	color: var(--code-normal);
+	font-family: var(--font-monospace);
+	font-size: var(--code-size, 0.875em);
+}
+.wa-live .cm-line.is-codeline {
+	background: var(--code-background);
+	color: var(--code-normal);
+	font-family: var(--font-monospace);
+	font-size: var(--code-size, 0.875em);
+}
+.wa-live .cm-line.is-fence { color: var(--text-faint); }
+.wa-live .cm-line.is-head { font-weight: var(--font-semibold); }
+.wa-live .cm-line.is-h1 { font-size: 1.4em; }
+.wa-live .cm-line.is-h2 { font-size: 1.25em; }
+.wa-live .cm-line.is-h3 { font-size: 1.12em; }
+.wa-live .cm-line.is-rule {
+	background: linear-gradient(var(--hr-color, var(--wa-line)), var(--hr-color, var(--wa-line))) center / calc(100% - 24px) 1px no-repeat;
+}
+.wa-editor .wa-live .cm-line.is-quote {
+	padding-inline-start: calc(12px + var(--wa-d) * 14px);
+	background: linear-gradient(var(--blockquote-border-color, var(--wa-accent)), var(--blockquote-border-color, var(--wa-accent))) 12px 0 / 2px 100% no-repeat;
+	color: var(--blockquote-color, inherit);
+}
+/* a list item: the bullet stands left of the text, and the next lines of a long one start under the first */
+.wa-editor .wa-live .cm-line.is-item {
+	padding-inline-start: calc(12px + (var(--wa-d) + 1) * 1.7em);
+	text-indent: -1.7em;
+}
+.wa-live .is-lead {
+	display: inline-block;
+	min-width: 1.7em;
+	color: var(--list-marker-color, var(--text-faint));
+	text-indent: 0;
+}
+.wa-live .is-lead.is-bullet::before {
+	display: inline-block;
+	width: 0.32em;
+	height: 0.32em;
+	margin-inline-start: 0.5em;
+	border-radius: 50%;
+	background: currentColor;
+	vertical-align: middle;
+	content: "";
+}
+.wa-live .is-lead.is-box input {
+	margin: 0;
+	vertical-align: middle;
+}
+.wa-live .cm-line.is-ticked {
+	color: var(--checklist-done-color, var(--text-muted));
+	text-decoration: var(--checklist-done-decoration, line-through);
+}
+.wa-live .is-link,
+.wa-live .is-drawn { text-indent: 0; }
+.wa-live span.is-drawn > p { display: inline; }
+.wa-live span.is-drawn img { max-width: 100%; }
+.wa-live div.is-drawn {
+	padding: 4px 12px;
+	overflow-x: auto;
+}
+.wa-live div.is-drawn > :first-child { margin-top: 0; }
+.wa-live div.is-drawn > :last-child { margin-bottom: 0; }
 .wa-editor .wa-linked {
 	display: flex;
 	flex-wrap: wrap;
@@ -2225,6 +2367,24 @@ body.wa-dragging * {
 	min-width: 34px;
 	min-height: 34px;
 }
+/* a finger needs more room than a mouse */
+.is-mobile .wa .wa-today-head { align-items: center; }
+.is-mobile .wa .wa-tick {
+	margin: -8px -6px -8px -10px;
+	padding: 12px 10px;
+}
+.is-mobile .wa .wa-today-item button.wa-pill {
+	min-height: 30px;
+	padding-inline: 11px;
+}
+.is-mobile .wa .wa-side-head button.wa-link { padding: 8px 6px; }
+.is-mobile .wa .wa-hidden button { height: 34px; }
+.is-mobile .wa-root button.wa-col-add { height: 40px; }
+.is-mobile .wa button.wa-person { min-height: 44px; }
+.is-mobile .wa .wa-seg button { min-height: 32px; }
+.is-mobile .wa summary { min-height: 36px; }
+.is-mobile .wa-root .wa-search-list .suggestion-item { min-height: 40px; }
+.is-mobile .wa-root button.wa-empty-done { height: 32px; }
 .is-mobile .wa button.wa-flag {
 	height: 34px;
 }
@@ -2322,6 +2482,15 @@ body.wa-dragging * {
 .is-phone .modal.wa-popup :is(textarea, .wa-view.markdown-rendered) {
 	min-height: min(max(var(--wa-box), var(--wa-min, 0px)), max(110px, calc(var(--wa-room, 100vh) - 230px)));
 }
+/* the live box, with the same edges as the others */
+.is-phone .modal.wa-popup .wa-live .cm-editor {
+	max-height: max(110px, calc(var(--wa-room, 100vh) - 230px));
+	border-radius: calc(var(--wa-box) / 2);
+	font-size: var(--font-ui-small);
+}
+.is-phone .modal.wa-popup .wa-live .cm-content { padding-block: 11px; }
+.is-phone .modal.wa-popup .wa-live .cm-line { padding-inline-end: var(--wa-edge); }
+.is-phone .modal.wa-popup .wa-live .cm-line:not(.is-item, .is-quote) { padding-inline-start: var(--wa-edge); }
 .is-phone .modal.wa-popup textarea {
 	max-height: max(110px, calc(var(--wa-room, 100vh) - 230px));
 }

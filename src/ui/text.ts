@@ -9,7 +9,7 @@ import { LINK_KEYS, linkName, linkParts, partName } from '../core/links';
 import { URL_RE, isBare, obsidianNote, trimUrl, webLink } from '../core/weblinks';
 import { boxes, isArchived } from '../core/cards';
 import type { Change } from '../core/typing';
-import { CHIP, around, enter, indent, linkOver } from '../core/typing';
+import { CHIP, around, enter, indent, linkOver, wrap } from '../core/typing';
 import { BIBLE_ICON, hint, icon } from './kit';
 import { room } from './phone';
 
@@ -90,7 +90,7 @@ function webChip(plugin: WorkAssistantPlugin, parent: HTMLElement, raw: string):
 	return a;
 }
 /** Opens a link inside the vault: cards and people open here, everything else as a note. */
-function openLink(plugin: WorkAssistantPlugin, link: string, from: string): void {
+export function openLink(plugin: WorkAssistantPlugin, link: string, from: string): void {
 	const f = plugin.app.metadataCache.getFirstLinkpathDest(link.split('#')[0] ?? '', from);
 	const what = f ? plugin.store.whatIs(f.path) : null;
 	if (what?.kind === 'card') plugin.openCard(what.id);
@@ -221,10 +221,27 @@ interface Pick {
 	note: string;
 	put: string;
 }
+/** What the pick list needs from the thing you type in. A plain box and the live one both have it. */
+export interface TypeBox {
+	el: HTMLElement;
+	text: () => { v: string; a: number; z: number };
+	/** Where on screen a letter stands: its left edge, and the bottom of its line. */
+	spot: (pos: number) => { x: number; y: number };
+	put: (text: string, a: number, z: number) => void;
+}
+const plainBox = (box: HTMLInputElement | HTMLTextAreaElement): TypeBox => ({
+	el: box,
+	text: () => ({ v: box.value, a: box.selectionStart ?? 0, z: box.selectionEnd ?? 0 }),
+	spot: pos => {
+		const r = box.getBoundingClientRect();
+		return { x: r.left, y: r.top + Math.min(caretTop(box, pos), r.height) };
+	},
+	put: (text, a, z) => insert(box, text, a, z),
+});
 /** Type [[ in a box and pick a card or a note, or @ and pick a person. In "blocked on", plain words find cards too. */
 export class LinkPicker {
 	private el: HTMLElement | null = null;
-	private box: HTMLInputElement | HTMLTextAreaElement | null = null;
+	private box: TypeBox | null = null;
 	private items: Pick[] = [];
 	private on = 0;
 	private from = 0;
@@ -236,25 +253,22 @@ export class LinkPicker {
 		private self = '',
 	) {}
 	attach(box: HTMLInputElement | HTMLTextAreaElement, words = false): void {
-		box.addEventListener('input', () => this.update(box, words));
-		box.addEventListener('click', () => this.update(box, words));
-		box.addEventListener('blur', () => window.setTimeout(() => this.box === box && this.hide(), 120));
+		const me = plainBox(box);
+		box.addEventListener('input', () => this.update(me, words));
+		box.addEventListener('click', () => this.update(me, words));
+		box.addEventListener('blur', () => this.left(me));
 		box.addEventListener('keydown', e => {
 			const k = e as KeyboardEvent;
-			if (this.box === box && this.items.length && !k.isComposing) {
-				if (k.key === 'ArrowDown' || k.key === 'ArrowUp') {
-					this.on = (this.on + (k.key === 'ArrowDown' ? 1 : -1) + this.items.length) % this.items.length;
-					this.draw();
-				} else if ((k.key === 'Enter' || k.key === 'Tab') && !k.ctrlKey && !k.metaKey && !k.shiftKey && this.on >= 0) this.pick(this.on);
-				else return;
+			if (this.key(me, k)) {
 				k.preventDefault();
 				k.stopPropagation();
 				return;
 			}
+			if (this.box === me && this.items.length) return;
 			if (box.tagName === 'TEXTAREA' && (k.ctrlKey || k.metaKey) && !k.altKey && !k.shiftKey && (k.key === 'b' || k.key === 'i')) {
 				k.preventDefault();
 				k.stopPropagation();
-				wrap(box, k.key === 'b' ? '**' : '*');
+				apply(box, wrap(box.value, box.selectionStart ?? 0, box.selectionEnd ?? 0, k.key === 'b' ? '**' : '*'));
 				return;
 			}
 			if (box.tagName !== 'TEXTAREA' || k.isComposing || k.ctrlKey || k.metaKey || k.altKey) return;
@@ -276,6 +290,20 @@ export class LinkPicker {
 				apply(box, c);
 			});
 	}
+	/** You left the box. A click on the list leaves it too, so that one gets its chance first. */
+	left(box: TypeBox): void {
+		window.setTimeout(() => this.box === box && this.hide(), 120);
+	}
+	/** Arrows, Enter and Tab while the list is open. True when the key was for the list. */
+	key(box: TypeBox, k: KeyboardEvent): boolean {
+		if (this.box !== box || !this.items.length || k.isComposing) return false;
+		if (k.key === 'ArrowDown' || k.key === 'ArrowUp') {
+			this.on = (this.on + (k.key === 'ArrowDown' ? 1 : -1) + this.items.length) % this.items.length;
+			this.draw();
+		} else if ((k.key === 'Enter' || k.key === 'Tab') && !k.ctrlKey && !k.metaKey && !k.shiftKey && this.on >= 0) this.pick(this.on);
+		else return false;
+		return true;
+	}
 	/** True when a list was open and is now closed. */
 	hide(): boolean {
 		const was = !!this.el;
@@ -285,14 +313,14 @@ export class LinkPicker {
 		this.items = [];
 		return was;
 	}
-	private update(box: HTMLInputElement | HTMLTextAreaElement, words: boolean): void {
+	update(box: TypeBox, words = false): void {
 		const b = this.board();
-		const pos = box.selectionStart ?? 0;
-		if (!b || pos !== box.selectionEnd) {
+		const { v, a: pos, z: end } = box.text();
+		if (!b || pos !== end) {
 			this.hide();
 			return;
 		}
-		const pre = box.value.slice(0, pos);
+		const pre = v.slice(0, pos);
 		let m = /\[\[([^[\]|\n]{0,80})$/.exec(pre);
 		let items: Pick[] = [];
 		let from = pos;
@@ -301,7 +329,7 @@ export class LinkPicker {
 		if (m) {
 			items = this.findLinks(m[1] ?? '', b, true);
 			from = pos - m[0].length;
-			if (box.value.slice(pos, pos + 2) === ']]') to = pos + 2;
+			if (v.slice(pos, pos + 2) === ']]') to = pos + 2;
 		} else {
 			m = /(^|[^\w.@/-])@([\w-]*)$/.exec(pre);
 			if (m) {
@@ -367,7 +395,8 @@ export class LinkPicker {
 	private draw(): void {
 		const box = this.box;
 		if (!box) return;
-		this.el ??= box.doc.body.createDiv({ cls: 'wa wa-pick suggestion-container', attr: { role: 'listbox' } });
+		const { win } = box.el;
+		this.el ??= box.el.doc.body.createDiv({ cls: 'wa wa-pick suggestion-container', attr: { role: 'listbox' } });
 		const el = this.el;
 		el.empty();
 		const list = el.createDiv({ cls: 'suggestion' });
@@ -380,20 +409,19 @@ export class LinkPicker {
 			d.addEventListener('click', () => this.pick(n));
 			if (n === this.on) d.scrollIntoView({ block: 'nearest' });
 		});
-		const r = box.getBoundingClientRect();
-		const y = r.top + Math.min(caretTop(box, this.from), r.height);
-		const w = Math.min(380, box.win.innerWidth - 16);
-		const left = Math.max(8, Math.min(r.left, box.win.innerWidth - w - 8));
+		const { x: at, y } = box.spot(this.from);
+		const w = Math.min(380, win.innerWidth - 16);
+		const left = Math.max(8, Math.min(at, win.innerWidth - w - 8));
 		if (Platform.isPhone) {
 			/* the keyboard takes half the screen: use the bigger free side, and scroll the rest of the list */
-			const see = room(box.win, box.win.innerHeight);
+			const see = room(win, win.innerHeight);
 			const under = see.end - y - 12;
 			const over = y - see.top - 76;
 			el.setCssProps({ '--wa-w': `${w}px`, '--wa-max': `${Math.max(96, under, over)}px` });
 			el.setCssProps({ '--wa-x': `${left}px`, '--wa-y': `${under >= over ? y + 4 : Math.max(8, y - el.offsetHeight - 26)}px` });
 			return;
 		}
-		const below = y + el.offsetHeight + 8 < box.win.innerHeight;
+		const below = y + el.offsetHeight + 8 < win.innerHeight;
 		el.setCssProps({ '--wa-x': `${left}px`, '--wa-y': `${below ? y + 4 : Math.max(8, y - el.offsetHeight - 26)}px`, '--wa-w': `${w}px` });
 	}
 	private pick(n: number): void {
@@ -402,7 +430,7 @@ export class LinkPicker {
 		if (!x || !box) return;
 		const [a, z] = [this.from, this.to];
 		this.hide();
-		insert(box, x.put, a, z);
+		box.put(x.put, a, z);
 	}
 }
 /** Puts text in a box the way typing does, so undo still works. */
@@ -418,18 +446,6 @@ const apply = (box: HTMLInputElement | HTMLTextAreaElement, c: Change): void => 
 	insert(box, c.text, c.from, c.to);
 	box.setSelectionRange(c.a, c.z);
 };
-function wrap(box: HTMLInputElement | HTMLTextAreaElement, mark: string): void {
-	const [a, z] = [box.selectionStart ?? 0, box.selectionEnd ?? 0];
-	const v = box.value;
-	const s = v.slice(a, z);
-	const n = mark.length;
-	if (s.startsWith(mark) && s.endsWith(mark) && s.length > 2 * n) insert(box, s.slice(n, -n), a, z);
-	else if (v.slice(a - n, a) === mark && v.slice(z, z + n) === mark && s) insert(box, s, a - n, z + n);
-	else {
-		insert(box, mark + s + mark, a, z);
-		box.setSelectionRange(a + n, z + n);
-	}
-}
 /** The drawn letters before the place you clicked, and how high on screen that line is. Null when there is no text there. */
 export function lettersBefore(el: HTMLElement, e: MouseEvent): { text: string; y: number } | null {
 	const d = el.doc as Document & {

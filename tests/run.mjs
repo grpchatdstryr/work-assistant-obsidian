@@ -15,7 +15,7 @@ const out = join(mkdtempSync(join(tmpdir(), 'wa-test-')), 'core.mjs');
 await build({ entryPoints: [join(here, 'core.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', alias: { obsidian: join(here, 'fake/vault.ts') } });
 globalThis.window = globalThis;
 const core = await import(pathToFileURL(out).href);
-const { format, quickadd, cards, links, reports, dates, block, weblinks, keyboard, typing, Store, Vault, makeApp, makeWelcome } = core;
+const { format, quickadd, cards, links, reports, dates, block, weblinks, keyboard, typing, live, Store, Vault, makeApp, makeWelcome } = core;
 format.yaml.parse = s => parse(s, { logLevel: 'silent' });
 
 let pass = 0;
@@ -82,7 +82,7 @@ for (const [text, now, want, keep] of cases) {
 
 /* ---------------- typing like in a note. | is the cursor, [ and ] around it a selection */
 {
-	const { enter, indent, around, linkOver, sourceAt, CHIP } = typing;
+	const { enter, indent, around, linkOver, sourceAt, CHIP, wrap } = typing;
 	const at = s => { const a = s.indexOf('‹'); if (a >= 0) return [s.replace(/[‹›]/g, ''), a, s.indexOf('›') - 1]; const p = s.indexOf('|'); return [s.replace('|', ''), p, p]; };
 	const put = (t, c) => { if (!c) return null; const x = t.slice(0, c.from) + c.text + t.slice(c.to); return c.a === c.z ? `${x.slice(0, c.a)}|${x.slice(c.a)}` : `${x.slice(0, c.a)}‹${x.slice(c.a, c.z)}›${x.slice(c.z)}`; };
 	for (const [was, want] of [
@@ -95,12 +95,49 @@ for (const [text, now, want, keep] of cases) {
 	eq(['*', '[', '(', 'x'].map(k => put('say word', around('say word', 4, 8, k))), ['say *‹word›*', 'say [‹word›]', 'say (‹word›)', null], 'a mark over selected words goes around them');
 	eq(put('see this now', linkOver('see this now', 4, 8, ' https://a.com/x(1) ')), 'see [this](https://a.com/x%281%29)| now', 'a link pasted over words');
 	eq([linkOver('see this', 4, 8, 'plain text'), linkOver('a', 1, 1, 'https://a.com'), linkOver('https://b.com', 0, 13, 'https://a.com')], [null, null, null], 'anything else pastes as usual');
+	for (const [was, mark, want] of [['say ‹word› now', '**', 'say **‹word›** now'], ['say **‹word›** now', '**', 'say ‹word› now'], ['say ‹**word**› now', '**', 'say ‹word› now'], ['a|b', '*', 'a*|*b']]) {
+		const [t, a, z] = at(was);
+		eq(put(t, wrap(t, a, z, mark)), want, `bold or italic on ${was}`);
+	}
 	const src = '### Plan\n- buy **milk** and [[eggs|Eggs]] now\n- [ ] see [the site](https://a.com/x) or https://b.com/long today\n\nLast *line* here';
 	for (const [before, next] of [
 		['Pl', 'an\n'], ['Plan buy mi', 'lk**'], ['Plan buy milk and Eg', 'gs]]'], ['Plan buy milk and Eggs no', 'w\n'], ['Plan\nbuy milk and Eggs now\nsee the si', 'te]('], [`Planbuy milk and Eggs now see the site or ${CHIP} to`, 'day'],
 		[`Plan buy milk and Eggs now see the site or ${CHIP} today Last li`, 'ne*'], ['Plan buy milk and Another title now see', ' [the'],
 	]) ok(src.slice(sourceAt(src, before)).startsWith(next), `a click after "${before}" lands before "${next}", not "${src.slice(sourceAt(src, before)).slice(0, 12)}"`);
 	eq([sourceAt('- a', ''), sourceAt('', ''), sourceAt('abc', 'zzz')], [2, 0, 0], 'clicks before the first letter');
+}
+
+/* ---------------- the live text box: what shows while the cursor is somewhere else, and at the cursor */
+{
+	const { read, visible } = live;
+	const know = { named: l => [...l.matchAll(/\[\[[^\]]+\]\]|@mike\b/g)].map(m => [m.index, m.index + m[0].length]), web: () => true };
+	/* the text as you see it. ‹x› is a piece drawn whole, • a bullet, ☐ and ☑ a box */
+	const see = (s, pos = -9) => {
+		const bits = visible(read(s, know), (a, z) => pos >= a && pos <= z);
+		let out = '';
+		for (let i = 0; i < s.length; ) {
+			const b = bits.find(x => 'to' in x && x.k !== 'mark' && (x.k === 'item' ? x.at : x.from) === i && x.to > i && !(x.k === 'item' && (x.what === 'number' || (pos >= x.at && pos < x.to))));
+			if (!b) out += s[i++];
+			else {
+				if (b.k === 'item') out += b.what === 'bullet' ? '•' : b.on ? '☑' : '☐';
+				else if (b.k !== 'hide') out += `‹${b.k === 'link' ? b.name : b.raw}›`;
+				i = b.to;
+			}
+		}
+		return out;
+	};
+	for (const [was, want] of [
+		['- milk\n- [ ] eggs\n- [x] tea\n1. one', '•milk\n☐eggs\n☑tea\n1. one'], ['- a\n\t- b\n    - c', '•a\n•b\n•c'], ['-no\n-', '-no\n-'],
+		['a **b** and *c*, __d__ _e_ ~~f~~ ==g== `h*i*`', 'a b and c, d e f g h*i*'], ['***both*** and **a *b* c**', 'both and a b c'], ['2 * 3 * 4, a_b_c, ** x **, **', '2 * 3 * 4, a_b_c, ** x **, **'],
+		['# Big\n### Small', 'Big\nSmall'], ['#tag and #1', '#tag and #1'], ['> said\n> > more', 'said\nmore'], ['a\n\n---\nb', 'a\n\n\nb'], ['a\n---', 'a\n---'],
+		['see [[eggs|Eggs]], @mike and https://a.com/x.', 'see ‹[[eggs|Eggs]]›, ‹@mike› and ‹https://a.com/x›.'], ['[the site](https://a.com) ![[pic.png]] ![x](y.png)', '‹the site› ‹![[pic.png]]› ‹![x](y.png)›'],
+		['cost $5 and $6, sum $a+b$', 'cost $5 and $6, sum ‹$a+b$›'], ['a \\*b\\* c\\d', 'a *b* c\\d'], ['`[[eggs]]` and **[[eggs]]**', '[[eggs]] and ‹[[eggs]]›'],
+		['| a | b |\n| - | - |\n| 1 | 2 |\nend', '‹| a | b |\n| - | - |\n| 1 | 2 |›\nend'], ['> [!note] Hi\n> *x*\nend', '‹> [!note] Hi\n> *x*›\nend'], ['```js\n*a*\n```\n*b*', '‹```js\n*a*\n```›\nb'], ['```\n- *a*\n```\n*b*', '```\n- *a*\n```\nb'], ['```js\n- *a*', '```js\n- *a*'], ['$$\nx\n$$\n- a', '‹$$\nx\n$$›\n•a'],
+	]) eq(see(was), want, `drawn: ${JSON.stringify(was)}`);
+	for (const [s, pos, want] of [
+		['- a **b** *c*', 7, '•a **b** c'], ['- a **b** *c*', 2, '•a b c'], ['- a', 1, '- a'], ['# Big\n*a*', 5, '# Big\na'], ['# Big\n*a*', 6, 'Big\n*a*'], ['see https://a.com', 17, 'see https://a.com'], ['| a | b |\n| - | - |', 3, '| a | b |\n| - | - |'],
+	]) eq(see(s, pos), want, `cursor at ${pos} in ${JSON.stringify(s)}`);
+	eq(read('- a\n  - b\n    - c\n  - d\n\n- e\ntext\n  - f').filter(b => b.k === 'line').map(b => b.depth), [0, 1, 2, 1, 0, 0], 'how deep a list item is');
 }
 
 /* ---------------- links in notes */

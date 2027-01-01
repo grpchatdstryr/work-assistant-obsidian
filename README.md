@@ -74,13 +74,15 @@ The plugin changes only the lines it has to. Properties and text it doesn't know
 
 **Times** (`created`, `updated`, `doneAt`, `archivedAt`) are Date & time properties. `due` is a Date, or a date with a time when something is due at a certain hour: `2026-12-24T15:00`. The Work Assistant app adds a time zone to its times, which Obsidian doesn't take. Cards from the app, or from an older version of this plugin, get a button on the board that updates them. It keeps the old properties in `backup/` first. The app reads both kinds.
 
-**Tag colors:** with Notebook Navigator, tags on your cards take the color and icon you gave them there. A tag without one uses the board's own.
+**Writing in a card:** the big text boxes work like a note in live preview. Lists, boxes, links and bold text are drawn while you type, and the marks show where your cursor is. You can switch that off in the settings.
+
+**Tag colors:** with Notebook Navigator, tags on your cards take the color and icon you gave them there. A tag without one uses the board's own. A tag inside a tag shows only its own name on a card, `router` for `network/router`, like in Notebook Navigator's list of files. Point at it to see the whole name. If you set Notebook Navigator to show parent tags, the cards do too.
 
 **Too many tags in your tag list?** With [Notebook Navigator](https://github.com/johansan/notebook-navigator), put `/Work Assistant` in its "Hide folders" setting. The boards still work, and their tags and untagged notes leave the list.
 
 ## Keys
 
-On the board: `N` new card, `B` inbox, `P` park an idea, `/` search, `T` timeline, `?` all keys. On a card you point at: `D` done, `A` archive, `Shift` `D` delete, all with undo. `E` edits it. `C` copies its id: paste that in another card and it becomes a link.
+On the board: `N` new card, `B` inbox, `P` park an idea, `/` search, `T` timeline, `?` all keys. On a card you point at: `D` done, `A` archive, `Shift` `D` delete, all with undo. `E` edits it. `C` copies its id: paste that in another card and it becomes a link. `Ctrl` or `⌘` while you point at a card shows its note, and the middle mouse button opens it in a new tab.
 
 Every action is also a command, so you can give it your own key in Settings, Hotkeys. No keys are set for you. A set that works well:
 
@@ -116,7 +118,7 @@ You only need this part to change the plugin. To use it, install it as shown on 
 | `version-bump.mjs`, `.npmrc` | Change the version number everywhere at once. |
 | `.github/` | GitHub runs the checks on every push, and builds a release for every version tag. |
 
-**Why npm?** Obsidian can't run TypeScript. npm fetches the tools that turn `src/` into the one file Obsidian loads, `main.js`. That happens when the plugin is built, never on the computer of someone who uses it. Nothing from npm ends up in the plugin.
+**Why npm?** Obsidian can't run TypeScript. npm fetches the tools that turn `src/` into the one file Obsidian loads, `main.js`. That happens when the plugin is built, never on the computer of someone who uses it. Nothing from npm ends up in the plugin: the text editor in a card is the one Obsidian already has.
 
 ```
 npm install      get the tools, once
@@ -128,7 +130,7 @@ npm run lint     check the code against Obsidian's rules
 
 **Staying in step with Work Assistant.** Put a copy of it next to this folder and run `WA=../work-assistant npm test`. The test runs both side by side, and fails when one of them reads a word or saves a file differently.
 
-**A release:** `npm version patch` changes the version everywhere. Push the tag it makes, and GitHub tests it, builds it and makes the release.
+**A release:** version numbers are year, month, and which release of that month it is: `27.1.1` is the first one of January 2027. They are shared with the Work Assistant app, so the same number means they go together. `npm version 27.1.1` changes it everywhere. Push the tag it makes, and GitHub tests it, builds it and makes the release.
 
 ## License
 

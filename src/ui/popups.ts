@@ -187,7 +187,7 @@ export class QuickAddPopup extends Popup {
 		try {
 			const id = await store.addCard(this.board.id, this.fields(r));
 			if (r.today) await store.setToday(this.board.id, [...store.todayIds(this.now), id]);
-			toast(`Added: ${r.title}`, async () => {
+			toast(['Card added', r.title], async () => {
 				await store.removeCard(id);
 			});
 			if (this.again.checked) {
@@ -336,7 +336,7 @@ export class ParkQuick extends Popup {
 			const p: Parked = { id: newId('k'), text: v, at: Date.now() };
 			void plugin.store
 				.setBoard(b.id, { park: [...b.park, p].slice(-500) })
-				.then(() => toast('Parked', () => plugin.store.setBoard(b.id, { park: (plugin.store.boards.get(b.id)?.park ?? []).filter(x => x.id !== p.id) })))
+				.then(() => toast(['Idea parked', v], () => plugin.store.setBoard(b.id, { park: (plugin.store.boards.get(b.id)?.park ?? []).filter(x => x.id !== p.id) })))
 				.catch(() => {});
 		};
 		const { right } = this.bar();
@@ -354,7 +354,7 @@ export async function parkedToCard(plugin: WorkAssistantPlugin, b: Board, x: Par
 	try {
 		await plugin.store.addCard(b.id, { title: x.text.slice(0, 160), goal: x.text.length > 160 ? x.text : '' });
 		await plugin.store.setBoard(b.id, { park: b.park.filter(y => y.id !== x.id) });
-		toast(`Made a card: ${x.text.slice(0, 60)}`);
+		toast(['Made a card', x.text]);
 	} catch (e) {
 		toast(`Not made: ${say(e)}`);
 	}
@@ -362,7 +362,7 @@ export async function parkedToCard(plugin: WorkAssistantPlugin, b: Board, x: Par
 export function tossParked(plugin: WorkAssistantPlugin, b: Board, x: Parked): void {
 	void plugin.store
 		.setBoard(b.id, { park: b.park.filter(y => y.id !== x.id) })
-		.then(() => toast('Tossed', () => plugin.store.setBoard(b.id, { park: [...(plugin.store.boards.get(b.id)?.park ?? []), x] })))
+		.then(() => toast(['Idea tossed', x.text], () => plugin.store.setBoard(b.id, { park: [...(plugin.store.boards.get(b.id)?.park ?? []), x] })))
 		.catch(() => {});
 }
 export class ParkPopup extends ListPopup {
@@ -478,7 +478,7 @@ export class PersonPopup extends Popup {
 		try {
 			const undo = await store.removePerson(bid, id);
 			await Promise.all(linked.map(t => store.setCard(t.id, { people: t.people.filter(k => k !== id) }, { stamp: false })));
-			toast(`Removed ${name}`, async () => {
+			toast(['Person removed', name], async () => {
 				await undo();
 				await Promise.all(linked.map(t => store.setCard(t.id, { people: [...new Set([...(store.cards.get(t.id)?.people ?? []), id])] }, { stamp: false })));
 			});
@@ -512,9 +512,8 @@ export class AllPopup extends ListPopup {
 	protected override first(): void {
 		const el = this.contentEl;
 		el.createEl('p', { cls: 'wa-dim', text: 'Most urgent first: overdue, due soon, high priority, on today, in progress.' });
-		const i = this.input(el, { placeholder: 'Search all cards', type: 'search' });
-		i.addEventListener('input', () => {
-			this.q = i.value.trim().toLowerCase();
+		const i = this.search(el, 'Search all cards', '', v => {
+			this.q = v.trim().toLowerCase();
 			this.refresh();
 		});
 		this.seg = el.createDiv();
@@ -555,9 +554,8 @@ export class ArchivePopup extends ListPopup {
 	protected override first(): void {
 		const el = this.contentEl;
 		el.createEl('p', { cls: 'wa-dim', text: 'Nothing here is deleted. Done cards move here after 7 days, or when you archive them.' });
-		const i = this.input(el, { placeholder: 'Search the archive', type: 'search' });
-		i.addEventListener('input', () => {
-			this.q = i.value.trim().toLowerCase();
+		const i = this.search(el, 'Search the archive', '', v => {
+			this.q = v.trim().toLowerCase();
 			this.refresh();
 		});
 		this.box = el.createDiv();
@@ -722,7 +720,7 @@ export class ReportPopup extends TextPopup {
 		const dir = this.all ? store.path('reports') : `${this.board.folder}/reports`;
 		try {
 			const f = await store.saveText(`${dir}/${name}`, this.text);
-			toast(`Saved: ${f.path}`);
+			toast(['Report saved', f.path]);
 		} catch (e) {
 			toast(`Not saved: ${say(e)}`);
 		}

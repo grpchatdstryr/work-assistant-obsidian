@@ -4,6 +4,11 @@ import type { App } from 'obsidian';
 import { tagLook } from './tags';
 import type { NavLook } from './tags';
 
+/** Two of its own settings about tags. They are not part of its API, so a missing one counts as off. */
+interface Own {
+	api?: Api;
+	settings?: { showFileTagAncestors?: unknown; inheritTagColors?: unknown };
+}
 interface Api {
 	metadata?: { getTagMeta?: (tag: string) => { color?: unknown; backgroundColor?: unknown; icon?: unknown } | null };
 	on?: (event: string, fn: () => void) => unknown;
@@ -13,19 +18,23 @@ const isColor = (v: unknown): v is string => typeof v === 'string' && v.length <
 
 export class Navigator {
 	private api: Api | null = null;
+	private own: Own | null = null;
 	private refs: unknown[] = [];
 	constructor(
 		private app: App,
 		private changed: () => void,
 	) {
 		tagLook.from = tag => this.look(tag);
+		tagLook.parents = () => this.own?.settings?.showFileTagAncestors === true;
 	}
 	/** Finds it, also when you switch it on or off later. */
 	find(): void {
-		const now = (this.app as App & { plugins?: { plugins?: Record<string, { api?: Api } | undefined> } }).plugins?.plugins?.['notebook-navigator']?.api ?? null;
+		const own = (this.app as App & { plugins?: { plugins?: Record<string, Own | undefined> } }).plugins?.plugins?.['notebook-navigator'] ?? null;
+		const now = own?.api ?? null;
 		if (now === this.api) return;
 		this.forget();
 		this.api = now;
+		this.own = own;
 		try {
 			for (const e of ['tag-changed', 'storage-ready']) this.refs.push(now?.on?.(e, () => this.changed()));
 		} catch {
@@ -33,7 +42,18 @@ export class Navigator {
 		}
 		this.changed();
 	}
+	/** A tag without a color gets the one of the tag it is in, when Notebook Navigator is set to do that. */
 	private look(tag: string): NavLook | null {
+		const l = this.one(tag);
+		if (!this.own?.settings?.inheritTagColors || l?.color) return l;
+		for (let up = tag; up.includes('/'); ) {
+			up = up.slice(0, up.lastIndexOf('/'));
+			const p = this.one(up);
+			if (p?.color) return { color: p.color, back: l?.back ?? '', icon: l?.icon ?? '' };
+		}
+		return l;
+	}
+	private one(tag: string): NavLook | null {
 		try {
 			const m = this.api?.metadata?.getTagMeta?.(tag);
 			if (!m) return null;
@@ -55,9 +75,11 @@ export class Navigator {
 		}
 		this.refs = [];
 		this.api = null;
+		this.own = null;
 	}
 	stop(): void {
 		this.forget();
 		tagLook.from = () => null;
+		tagLook.parents = () => false;
 	}
 }

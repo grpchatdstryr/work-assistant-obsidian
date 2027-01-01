@@ -73,7 +73,7 @@ export class DragControl {
 	source(el: HTMLElement, id: string, bid: string, from: Source): void {
 		el.addEventListener('pointerdown', e => {
 			if (this.d || e.button > 0 || !e.isPrimary) return;
-			if (from !== 'dot' && (e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+			if (from !== 'dot' && (e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
 			this.arm(e, el, id, bid, from);
 		});
 	}
@@ -298,7 +298,7 @@ export class DragControl {
 			l.splice(this.index(d, l), 0, t.id);
 			if (l.join() === was.join()) return;
 			void store.setToday(b.id, l).catch(() => {});
-			if (!was.includes(t.id)) toast(`On today: ${t.title}`, () => store.setToday(b.id, was));
+			if (!was.includes(t.id)) toast(['Added to today', t.title], () => store.setToday(b.id, was));
 		} else if (d.kind === 'col' && d.from === 'board') {
 			const st = d.zone?.dataset.col as Status | undefined;
 			if (!st) return;

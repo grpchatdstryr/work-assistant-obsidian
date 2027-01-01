@@ -111,7 +111,7 @@ export function addCommands(plugin: WorkAssistantPlugin): void {
 			const now = plugin.cardInView();
 			if (now) {
 				const own = plugin.store.boards.get(now.board);
-				if (own && !fits(now, own)) toast(`That doesn't fit this card: ${now.title}`);
+				if (own && !fits(now, own)) toast(["That doesn't fit this card", now.title]);
 				else void run(now);
 				return;
 			}

@@ -1,7 +1,7 @@
 /* How a card looks, on the board and on the today list. */
 import { Keymap, setTooltip } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
-import type { Board, Card } from '../core/types';
+import type { Board, Card, Status } from '../core/types';
 import { colName } from '../core/types';
 import { AI_ROLES, createdDay, dueText, hasDone, holder, isLater, isLow, isMed, isOverdue, isStale, isTmr, progress, took } from '../core/cards';
 import { ago, fmtDate, fmtDue, pd } from '../core/dates';
@@ -9,7 +9,7 @@ import { URL_RE } from '../core/weblinks';
 import { peopleIn, withNamed } from '../core/links';
 import { button, hint, icon, inBox, pill, toast } from './kit';
 import { LinkPicker, linkChips, parts, plain, preview, renderLine } from './text';
-import { tagLook, tagPill } from './tags';
+import { tagLook, tagName, tagPill } from './tags';
 import { ENERGY } from './editor';
 
 /** What each card on screen was drawn from. */
@@ -17,7 +17,7 @@ const drawn = new WeakMap<HTMLElement, string>();
 /** Changes when anything drawn on the card changes, so cards that stay the same are not drawn again. */
 export const cardKey = (plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean, day: string): string =>
 	[
-		JSON.stringify(t), today, day, isStale(t), isOverdue(t), t.tags.map(g => JSON.stringify([b.tagStyle[g] ?? '', tagLook.from(g)])).join(), t.people.map(k => b.people.find(p => p.id === k)?.name ?? '').join(),
+		JSON.stringify(t), today, day, isStale(t), isOverdue(t), t.tags.map(g => JSON.stringify([b.tagStyle[g] ?? '', tagLook.from(g), tagName(g)])).join(), t.people.map(k => b.people.find(p => p.id === k)?.name ?? '').join(),
 		/* names of cards and people linked in the text live elsewhere */
 		plain(plugin, `${t.summary}\n${t.next}\n${t.blockers}\n${t.summary ? '' : t.goal}`, b),
 	].join('|');
@@ -87,6 +87,7 @@ export function drawCard(plugin: WorkAssistantPlugin, t: Card, b: Board, today: 
 		if (t.people.length > 3) pill(m, `+${t.people.length - 3}`, 'is-person');
 	}
 	wire(plugin, el, t.id, b.id, 'board');
+	plugin.hoverPreview(el, t.path, '', false);
 	return el;
 }
 /** Opening, menus and keys, the same for a card and a today item. */
@@ -98,8 +99,16 @@ function wire(plugin: WorkAssistantPlugin, el: HTMLElement, id: string, bid: str
 		else plugin.openCard(id);
 	};
 	el.addEventListener('click', e => {
-		if (plugin.drag.quiet || inBox(e.target) || (e.target as HTMLElement).closest('button')) return;
+		if (plugin.drag.quiet || inBox(e.target) || (e.target as HTMLElement).closest('button, label')) return;
 		open(e);
+	});
+	/* the middle button opens a new tab, like on a file or a link */
+	el.addEventListener('mousedown', e => e.button === 1 && e.preventDefault());
+	el.addEventListener('auxclick', e => {
+		const t = plugin.store.cards.get(id);
+		if (e.button !== 1 || !t || e.defaultPrevented || inBox(e.target) || (e.target as HTMLElement).closest('a, .wa-chip')) return;
+		e.preventDefault();
+		void plugin.openNote(t.path, true);
 	});
 	el.addEventListener('contextmenu', e => {
 		if (inBox(e.target)) return;
@@ -185,10 +194,25 @@ export function editNext(plugin: WorkAssistantPlugin, p: HTMLElement, id: string
 	i.select();
 }
 
+/** Where a card was before you ticked it off, so taking the tick away puts it back there. */
+const before = new Map<string, Status>();
+/** The box in front of a today card: done with one click, like a task in a note. */
+function tick(plugin: WorkAssistantPlugin, parent: HTMLElement, t: Card): void {
+	const l = parent.createEl('label', { cls: 'wa-tick' });
+	const c = l.createEl('input', { type: 'checkbox', cls: 'task-list-item-checkbox', attr: { 'aria-label': `Done: ${t.title}` } });
+	c.checked = t.status === 'done';
+	setTooltip(l, c.checked ? 'Not done after all' : 'Mark as done');
+	c.addEventListener('change', () => {
+		if (c.checked) before.set(t.id, t.status);
+		/* could not be saved? then the box says how it really is */
+		void plugin.act.move(t.id, c.checked ? 'done' : (before.get(t.id) ?? 'progress')).then(() => (c.checked = plugin.store.cards.get(t.id)?.status === 'done'));
+	});
+}
 /** One line on the today list. The card stays in its column, this only points to it. */
 export function drawToday(plugin: WorkAssistantPlugin, t: Card, b: Board): HTMLElement {
 	const el = createEl('li', { cls: `wa-card wa-today-item ${tone(t)}`, attr: { tabindex: '0', 'data-id': t.id, 'aria-label': `${t.title}, ${colName(t.status)}` } });
 	const head = el.createDiv({ cls: 'wa-today-head' });
+	tick(plugin, head, t);
 	head.createDiv({ cls: 'wa-card-title', text: bare(t.title) || t.title });
 	const acts = head.createDiv({ cls: 'wa-today-acts' });
 	if (t.status !== 'done') {
@@ -209,6 +233,7 @@ export function drawToday(plugin: WorkAssistantPlugin, t: Card, b: Board): HTMLE
 	energyPill(m, t);
 	if (t.next && t.status !== 'done') nextLine(plugin, el, t, b);
 	wire(plugin, el, t.id, b.id, 'today');
+	plugin.hoverPreview(el, t.path, '', false);
 	el.addEventListener('keydown', e => {
 		if (e.target !== el) return;
 		if (e.key === 'Delete' || e.key === 'Backspace') void plugin.act.today(t.id, false, true);
@@ -245,7 +270,9 @@ export function syncList(list: HTMLElement, items: { id: string; key: string; dr
 		}
 		const fresh = x.draw();
 		drawn.set(fresh, x.key);
-		const focus = el && el.doc.activeElement === el;
+		const a = el?.doc.activeElement;
+		const focus = el && a === el;
+		const box = !!a && !!el?.contains(a) && a.hasClass('task-list-item-checkbox');
 		if (el) {
 			if (el === at) at = at.nextElementSibling;
 			el.remove();
@@ -253,6 +280,7 @@ export function syncList(list: HTMLElement, items: { id: string; key: string; dr
 		el = fresh;
 		list.insertBefore(el, at);
 		if (focus) el.focus({ preventScroll: true });
+		else if (box) el.querySelector<HTMLElement>('.task-list-item-checkbox')?.focus({ preventScroll: true });
 	}
 	have.forEach(x => x.remove());
 	if (!items.length) list.createEl('li', { cls: 'wa-empty', text: empty });

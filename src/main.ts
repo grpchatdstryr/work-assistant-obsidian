@@ -161,6 +161,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		const s = this.settings;
 		if (typeof d.folder === 'string' && d.folder.trim()) s.folder = d.folder;
 		for (const k of ['plainNames', 'aiFiles', 'daily'] as const) s[k] = d[k] === true;
+		s.live = d.live !== false;
 	}
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
@@ -270,11 +271,12 @@ export default class WorkAssistantPlugin extends Plugin {
 		if (this.sideOpen()) workspace.detachLeavesOfType(SIDE_VIEW);
 		else await workspace.ensureSideLeaf(SIDE_VIEW, 'right', { active: false, reveal: true });
 	}
-	hoverPreview(el: HTMLElement, linktext: string, sourcePath = ''): void {
+	hoverPreview(el: HTMLElement, linktext: string, sourcePath = '', later = true): void {
 		const show = (event: MouseEvent) => this.app.workspace.trigger('hover-link', { event, source: this.manifest.id, hoverParent: el, targetEl: el, linktext, sourcePath });
 		el.addEventListener('mouseenter', event => {
 			show(event);
-			/* the key can also come after the mouse */
+			/* the key can also come after the mouse. not on a card: the mouse is always on one, so every shortcut would show it */
+			if (!later) return;
 			const key = (e: KeyboardEvent) => {
 				if (!el.isConnected) off();
 				else if ((e.key === 'Control' || e.key === 'Meta') && !e.repeat)

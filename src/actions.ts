@@ -18,11 +18,11 @@ export class Actions {
 		return this.store.boards.get(t.board) ?? null;
 	}
 	/** Changes some fields and offers to put the old ones back. */
-	private async change(t: Card, patch: Partial<CardData>, text: string): Promise<void> {
+	private async change(t: Card, patch: Partial<CardData>, what: string): Promise<void> {
 		const was = Object.fromEntries(Object.keys(patch).map(k => [k, t[k as keyof CardData]])) as Partial<CardData>;
 		try {
 			await this.store.setCard(t.id, patch);
-			toast(text, () => this.store.setCard(t.id, was));
+			toast([what, t.title], () => this.store.setCard(t.id, was));
 		} catch {
 			/* the store already said what went wrong */
 		}
@@ -33,7 +33,7 @@ export class Actions {
 		const was: Partial<CardData> = { status: t.status, rank: t.rank, doneAt: t.doneAt, blockers: t.blockers, blockedWas: t.blockedWas, trail: t.trail };
 		try {
 			await this.store.place(id, st, index);
-			if (!quiet) toast(`${st === 'done' ? 'Done' : `Moved to ${colName(st)}`}: ${t.title}`, () => this.store.setCard(id, was, { ask: false }));
+			if (!quiet) toast([st === 'done' ? 'Marked as done' : `Moved to ${colName(st)}`, t.title], () => this.store.setCard(id, was, { ask: false }));
 		} catch {
 			/* said already */
 		}
@@ -46,7 +46,7 @@ export class Actions {
 		const want = on ?? !l.includes(id);
 		if (want === l.includes(id)) return;
 		await this.store.setToday(b.id, want ? [...l, id] : l.filter(x => x !== id)).catch(() => {});
-		if (!quiet) toast(`${want ? 'On' : 'Off'} today: ${t.title}`, () => this.store.setToday(b.id, l));
+		if (!quiet) toast([want ? 'Added to today' : 'Taken off today', t.title], () => this.store.setToday(b.id, l));
 	}
 	private async offToday(t: Card): Promise<string[] | null> {
 		const b = this.board(t);
@@ -61,7 +61,7 @@ export class Actions {
 		const want = on ?? !isTmr(t);
 		const list = want ? await this.offToday(t) : null;
 		await this.store.setCard(id, want ? { tmr: tmrDay(), later: false } : { tmr: '' }).catch(() => {});
-		toast(`${want ? 'Tomorrow' : 'Not tomorrow'}: ${t.title}`, async () => {
+		toast([want ? 'Moved to tomorrow' : 'Taken off tomorrow', t.title], async () => {
 			await this.store.setCard(id, { tmr: t.tmr, later: t.later });
 			if (list) await this.store.setBoard(t.board, { today: list });
 		});
@@ -72,18 +72,18 @@ export class Actions {
 		const want = !isLater(t);
 		const list = want ? await this.offToday(t) : null;
 		await this.store.setCard(id, want ? { later: true, tmr: '', staleMark: false } : { later: false }).catch(() => {});
-		toast(`${want ? 'Later' : 'Not later any more'}: ${t.title}`, async () => {
+		toast([want ? 'Marked as later' : 'No longer later', t.title], async () => {
 			await this.store.setCard(id, { later: t.later, tmr: t.tmr, staleMark: t.staleMark });
 			if (list) await this.store.setBoard(t.board, { today: list });
 		});
 	}
 	async stale(id: string): Promise<void> {
 		const t = this.card(id);
-		if (t) await this.change(t, isStale(t) ? { staleMark: false } : { staleMark: true, later: false }, `${isStale(t) ? 'Not stale' : 'Marked stale'}: ${t.title}`);
+		if (t) await this.change(t, isStale(t) ? { staleMark: false } : { staleMark: true, later: false }, isStale(t) ? 'No longer stale' : 'Marked as stale');
 	}
 	async priority(id: string, p: 'high' | 'medium' | 'low' | 'normal'): Promise<void> {
 		const t = this.card(id);
-		if (t) await this.change(t, { high: p === 'high', med: p === 'medium', low: p === 'low' }, `${p === 'normal' ? 'No priority' : p.charAt(0).toUpperCase() + p.slice(1)}: ${t.title}`);
+		if (t) await this.change(t, { high: p === 'high', med: p === 'medium', low: p === 'low' }, p === 'normal' ? 'Priority cleared' : `${p.charAt(0).toUpperCase()}${p.slice(1)} priority`);
 	}
 	async togglePriority(id: string, p: 'high' | 'medium'): Promise<void> {
 		const t = this.card(id);
@@ -91,7 +91,7 @@ export class Actions {
 	}
 	async energy(id: string, e: Energy): Promise<void> {
 		const t = this.card(id);
-		if (t) await this.change(t, { energy: e }, `${e ? `Energy ${{ high: 'high', med: 'medium', low: 'low', easy: 'super easy' }[e]}` : 'Energy cleared'}: ${t.title}`);
+		if (t) await this.change(t, { energy: e }, e ? `Energy: ${{ high: 'high', med: 'medium', low: 'low', easy: 'super easy' }[e]}` : 'Energy cleared');
 	}
 	/** A new day, or none. The card keeps its time, unless you give another one ('' takes it off). */
 	async due(id: string, d: Date | null, time?: string): Promise<void> {
@@ -99,15 +99,15 @@ export class Actions {
 		if (!t) return;
 		const at = time ?? dueTime(t.due);
 		const v = d ? isoD(d) + (at ? `T${at}` : '') : '';
-		if (t.due !== v) await this.change(t, { due: v }, `${d ? `Due ${fmtDue(v)}` : 'Date cleared'}: ${t.title}`);
+		if (t.due !== v) await this.change(t, { due: v }, d ? `Due ${fmtDue(v)}` : 'Due date cleared');
 	}
 	async archive(id: string): Promise<void> {
 		const t = this.card(id);
-		if (t && !isArchived(t)) await this.change(t, { archived: true, archivedAt: Date.now() }, `Archived: ${t.title}`);
+		if (t && !isArchived(t)) await this.change(t, { archived: true, archivedAt: Date.now() }, 'Archived');
 	}
 	async restore(id: string): Promise<void> {
 		const t = this.card(id);
-		if (t) await this.change(t, { archived: false, archivedAt: undefined }, `Back on the board: ${t.title}`);
+		if (t) await this.change(t, { archived: false, archivedAt: undefined }, 'Back on the board');
 	}
 	async archiveMany(cards: Card[], what: string): Promise<void> {
 		if (!cards.length) return;
@@ -125,7 +125,7 @@ export class Actions {
 		if (!t) return;
 		try {
 			const undo = await this.store.removeCard(id);
-			toast(`Deleted: ${t.title}`, undo);
+			toast(['Deleted', t.title], undo);
 		} catch (e) {
 			toast(`Not deleted: ${say(e)}`);
 		}

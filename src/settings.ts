@@ -1,5 +1,5 @@
-import { PluginSettingTab, Setting, normalizePath } from 'obsidian';
-import type { App } from 'obsidian';
+import { AbstractInputSuggest, PluginSettingTab, Setting, normalizePath } from 'obsidian';
+import type { App, TFolder } from 'obsidian';
 import type WorkAssistantPlugin from './main';
 import type { StoreSettings } from './store';
 import { say, toast } from './ui/kit';
@@ -9,8 +9,37 @@ export interface Settings extends StoreSettings {
 	aiFiles: boolean;
 	/** Keep the today list in the daily note. */
 	daily: boolean;
+	/** Draw markdown while you type in a card's big text boxes. */
+	live: boolean;
 }
-export const DEFAULTS: Settings = { folder: 'Work Assistant', plainNames: false, aiFiles: false, daily: false };
+export const DEFAULTS: Settings = { folder: 'Work Assistant', plainNames: false, aiFiles: false, daily: false, live: true };
+
+/** The folders in your vault, while you type, like in Obsidian's own folder settings. */
+class FolderSuggest extends AbstractInputSuggest<TFolder> {
+	constructor(
+		app: App,
+		input: HTMLInputElement,
+		private pick: (path: string) => void,
+	) {
+		super(app, input);
+	}
+	getSuggestions(q: string): TFolder[] {
+		const k = q.trim().toLowerCase();
+		return this.app.vault.getAllFolders().filter(f => f.path.toLowerCase().includes(k)).sort((a, b) => a.path.localeCompare(b.path)).slice(0, 50);
+	}
+	renderSuggestion(f: TFolder, el: HTMLElement): void {
+		el.setText(f.path);
+	}
+	override selectSuggestion(f: TFolder): void {
+		this.setValue(f.path);
+		this.pick(f.path);
+		this.close();
+	}
+}
+/** Obsidian's page with hotkeys. Plugins have no official way to open it, so without it the button isn't there. */
+interface Pages {
+	setting?: { openTabById?: (id: string) => { searchComponent?: { setValue?: (v: string) => void }; updateHotkeyVisibility?: () => void } | null };
+}
 
 export class SettingsTab extends PluginSettingTab {
 	constructor(
@@ -42,6 +71,10 @@ export class SettingsTab extends PluginSettingTab {
 				t.setPlaceholder(DEFAULTS.folder)
 					.setValue(folder)
 					.onChange(v => (folder = v));
+				new FolderSuggest(this.app, t.inputEl, v => {
+					folder = v;
+					void save();
+				});
 				t.inputEl.addEventListener('blur', () => void save());
 				t.inputEl.addEventListener('keydown', e => e.key === 'Enter' && t.inputEl.blur());
 			});
@@ -54,6 +87,16 @@ export class SettingsTab extends PluginSettingTab {
 					await p.saveSettings();
 				}),
 			);
+		new Setting(el)
+			.setName('Live preview in cards')
+			.setDesc('The big text boxes in a card draw lists, links and bold text while you type, like a note does. Off, they show plain text while you are in them.')
+			.addToggle(t =>
+				t.setValue(p.settings.live).onChange(async v => {
+					p.settings.live = v;
+					await p.saveSettings();
+				}),
+			);
+		new Setting(el).setName('Your notes and your AI').setHeading();
 		new Setting(el)
 			.setName('Today list in the daily note')
 			.setDesc("Keeps today's cards in a small block in your daily note, as links. It only changes the text between its own two marker lines, and never makes the daily note for you.")
@@ -76,10 +119,20 @@ export class SettingsTab extends PluginSettingTab {
 					}
 				}),
 			);
-		new Setting(el)
+		new Setting(el).setName('Getting around').setHeading();
+		const pages = (this.app as App & Pages).setting;
+		const keys = new Setting(el)
 			.setName('Keyboard shortcuts')
 			.setDesc('Every action is a command, so you can give it your own keys.')
 			.addButton(b => b.setButtonText('Show the keys').onClick(() => p.openKeys()));
+		if (pages?.openTabById)
+			keys.addButton(b =>
+				b.setButtonText('Set your own').onClick(() => {
+					const t = pages.openTabById?.('hotkeys');
+					t?.searchComponent?.setValue?.(p.manifest.name);
+					t?.updateHotkeyVisibility?.();
+				}),
+			);
 		new Setting(el)
 			.setName('Welcome board')
 			.setDesc('A small board that shows what everything does.')

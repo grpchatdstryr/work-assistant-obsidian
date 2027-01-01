@@ -11,6 +11,7 @@ import { sourceAt } from '../core/typing';
 import { LINK_KEYS, peopleIn, withNamed } from '../core/links';
 import { Popup, button, copy, copyId, dateBox, grow, icon, say, toast } from './kit';
 import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, caretTop, lettersBefore, parts, plain, renderLine, renderMarkdown } from './text';
+import { LiveBox } from './live';
 import { ChipField, suggestTags, tagPill } from './tags';
 
 export const ENERGY: [Energy, string, string][] = [
@@ -281,8 +282,38 @@ export class CardEditor extends Popup {
 		this.picker.attach(i, words);
 		show();
 	}
-	/** A big text box. It shows formatted until you click in, and its checkboxes work right there. */
+	/** A big text box that draws its markdown while you type. */
 	private big(w: HTMLElement, key: BigKey, placeholder: string, rows: number): void {
+		if (!this.plugin.settings.live) {
+			this.swap(w, key, placeholder, rows);
+			return;
+		}
+		const d = w.createDiv({ cls: 'wa-live' });
+		d.setCssProps({ '--wa-rows': String(rows) });
+		try {
+			const label = w.querySelector<HTMLLabelElement>('.wa-label');
+			const box = new LiveBox(d, {
+				plugin: this.plugin,
+				board: () => this.board,
+				from: () => this.from,
+				owner: this.comp,
+				picker: this.picker,
+				value: this.vals[key],
+				hint: placeholder,
+				label: label?.firstChild?.textContent ?? '',
+				onChange: v => (this.vals[key] = v),
+				onTick: () => this.saveTick(key),
+			});
+			label?.addEventListener('click', () => box.focus());
+		} catch (e) {
+			/* a version of Obsidian it doesn't work with? then the box from before it */
+			console.error('Work Assistant: the live text box did not start', e);
+			d.remove();
+			this.swap(w, key, placeholder, rows);
+		}
+	}
+	/** The box without live preview. It shows formatted until you click in, and its checkboxes work right there. */
+	private swap(w: HTMLElement, key: BigKey, placeholder: string, rows: number): void {
 		const a = this.area(w, { value: this.vals[key], placeholder, rows });
 		const v = w.createDiv({ cls: 'wa-view markdown-rendered', attr: { tabindex: '0', role: 'button', 'aria-label': 'Formatted text. Click to edit' } });
 		let turn = 0;
@@ -552,7 +583,7 @@ export class CardEditor extends Popup {
 				const l = store.todayIds(b);
 				if (want !== l.includes(id)) await store.setToday(bid, want ? [...l, id] : l.filter(x => x !== id));
 			}
-			if (!this.id) toast(`Added: ${v.title}`);
+			if (!this.id) toast(['Card added', v.title]);
 			this.finish();
 		} catch (e) {
 			this.err.setText(`Not saved: ${say(e)}. Your text is still here. Try again, or copy it.`);

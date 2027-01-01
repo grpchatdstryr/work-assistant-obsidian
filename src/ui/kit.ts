@@ -1,5 +1,5 @@
 /* The small pieces every screen is made of: icons, buttons, toasts with undo, and one popup that all popups use. */
-import { Modal, Notice, Platform, setIcon, setTooltip } from 'obsidian';
+import { Modal, Notice, Platform, SearchComponent, setIcon, setTooltip } from 'obsidian';
 import type { TooltipOptions } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import { followKeyboard } from './phone';
@@ -46,13 +46,19 @@ export function segment<T extends string | number>(parent: HTMLElement, label: s
 	}
 	return g;
 }
-export function toast(text: string, undo?: () => unknown, label = 'Undo'): void {
-	if (!undo) {
+/** Obsidian's own notice. Give it two texts, what happened and the card it happened to, and they get a line each. */
+export function toast(text: string | [what: string, about: string], undo?: () => unknown, label = 'Undo'): void {
+	if (!undo && typeof text === 'string') {
 		new Notice(text, 3000);
 		return;
 	}
-	const f = createFragment(x => x.createSpan({ text, cls: 'wa-toast' }));
-	const n = new Notice(f, 7000);
+	const [what, about] = typeof text === 'string' ? [text, ''] : text;
+	const n = new Notice('', undo ? 7000 : 3000);
+	n.messageEl.addClass('wa-toast');
+	const w = n.messageEl.createDiv({ cls: 'wa-toast-text' });
+	w.createDiv({ text: what });
+	if (about) w.createDiv({ cls: 'wa-toast-about', text: about });
+	if (!undo) return;
 	const b = n.messageEl.createEl('button', { text: label, cls: 'wa-undo', attr: { type: 'button' } });
 	b.addEventListener('click', e => {
 		e.stopPropagation();
@@ -77,7 +83,7 @@ export const BIBLE_SVG =
 	'<g transform="scale(4.1667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M12 5.5v8"/><path d="M9.5 8h5"/></g>';
 /** A tooltip with words that come from a card. They can be a very long link, so it is cut, and it wraps inside its box. */
 export const hint = (el: HTMLElement, text: string, o: TooltipOptions = {}): void => setTooltip(el, text.length > 240 ? `${text.slice(0, 239)}…` : text, { ...o, classes: ['wa-tip'] });
-export const inBox = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+export const inBox = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.('input:not([type="checkbox"]), textarea, select, [contenteditable="true"]');
 export const MOD = Platform.isMacOS || Platform.isIosApp ? '⌘' : 'Ctrl';
 export const tap = (): void => {
 	if (Platform.isAndroidApp) navigator.vibrate?.(10);
@@ -214,6 +220,12 @@ export abstract class Popup extends Modal {
 		if (parent.dataset.for) t.id = parent.dataset.for;
 		t.addEventListener('input', () => grow(t));
 		return t;
+	}
+	/** Obsidian's own search box, with its icon and its clear button. */
+	protected search(parent: HTMLElement, hint: string, value: string, go: (v: string) => void): HTMLInputElement {
+		const s = new SearchComponent(parent).setPlaceholder(hint).setValue(value).onChange(go);
+		s.inputEl.setAttribute('aria-label', hint);
+		return s.inputEl;
 	}
 	/** Puts the cursor in a box, on a computer. Phones wait for a tap, so the keyboard doesn't jump up. */
 	protected focus(el: HTMLElement): void {

@@ -126,7 +126,7 @@ export class ReviewPopup extends Popup {
 		);
 		part('Blocked and in progress', busy.length, wip > 3 ? `${wip} cards in progress. More than 3 is too many at once. Move some back to Ready.` : '', s =>
 			rows(s, busy, t => colName(t.status) + (t.blockers ? ` · ${plain(this.plugin, t.blockers, b)}` : ''), (t, a) => {
-				go(a, 'Still on it', () => set(t, {}).then(() => toast(`Still on it: ${t.title}`)));
+				go(a, 'Still on it', () => set(t, {}).then(() => toast(['Still on it', t.title])));
 				go(a, 'Back to ready', () => act.move(t.id, 'ready'));
 			}),
 		);

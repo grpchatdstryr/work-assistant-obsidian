@@ -49,6 +49,14 @@ export function around(s: string, a: number, z: number, key: string): Change | n
 	if (!end || a === z) return null;
 	return { from: a, to: z, text: key + s.slice(a, z) + end, a: a + 1, z: z + 1 };
 }
+/** Bold or italic on what is selected, and off again. */
+export function wrap(s: string, a: number, z: number, mark: string): Change {
+	const t = s.slice(a, z);
+	const n = mark.length;
+	if (t.startsWith(mark) && t.endsWith(mark) && t.length > 2 * n) return { from: a, to: z, text: t.slice(n, -n), a, z: z - 2 * n };
+	if (t && s.slice(a - n, a) === mark && s.slice(z, z + n) === mark) return { from: a - n, to: z + n, text: t, a: a - n, z: z - n };
+	return { from: a, to: z, text: mark + t + mark, a: a + n, z: z + n };
+}
 /** A link pasted over selected words becomes a link with that name. */
 export function linkOver(s: string, a: number, z: number, pasted: string): Change | null {
 	const name = s.slice(a, z);

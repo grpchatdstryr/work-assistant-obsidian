@@ -139,7 +139,7 @@ export async function deleteBoard(plugin: WorkAssistantPlugin, b: Board): Promis
 	try {
 		const path = await store.removeBoard(b.id);
 		plugin.setBoard(store.boardList()[0]?.id ?? '');
-		toast(`Deleted ${b.name}`, async () => {
+		toast(['Board deleted', b.name], async () => {
 			const id = await store.restoreBoard(path);
 			if (id) await plugin.openBoard(id);
 		});
@@ -176,7 +176,7 @@ export class TrashPopup extends Popup {
 						.then(async id => {
 							this.finish();
 							if (id) await this.plugin.openBoard(id);
-							toast(`${x.name} is back`);
+							toast(['Board is back', x.name]);
 						})
 						.catch(e => toast(`Not restored: ${say(e)}`));
 				},
@@ -273,8 +273,10 @@ export class TagsPopup extends Popup {
 		if (this.picking !== g) return;
 		const p = w.createDiv({ cls: 'wa-icons' });
 		const names = Object.keys(ICON_WORDS);
-		const s = this.input(p, { type: 'search', value: this.q, placeholder: `Search ${names.length} icons, like money or music` });
-		s.setAttribute('aria-label', 'Search icons');
+		const s = this.search(p, `Search ${names.length} icons, like money or music`, this.q, v => {
+			this.q = v;
+			fill();
+		});
 		const grid = p.createDiv({ cls: 'wa-icon-grid' });
 		const fill = () => {
 			grid.empty();
@@ -290,10 +292,6 @@ export class TagsPopup extends Popup {
 			}
 			if (!hits.length) grid.createEl('p', { cls: 'wa-dim', text: 'No icon for that. Try another word.' });
 		};
-		s.addEventListener('input', () => {
-			this.q = s.value;
-			fill();
-		});
 		fill();
 		this.focus(s);
 	}

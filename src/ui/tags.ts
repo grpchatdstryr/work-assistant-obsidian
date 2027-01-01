@@ -10,7 +10,11 @@ export interface NavLook {
 	back: string;
 	icon: string;
 }
-export const tagLook: { from: (tag: string) => NavLook | null } = { from: () => null };
+export const tagLook: { from: (tag: string) => NavLook | null; parents: () => boolean } = { from: () => null, parents: () => false };
+/** What a card shows of a tag inside a tag: only its own name, "router" for "network/router", the way Notebook Navigator
+    shows it in its list of files. Its setting to show the parents too is followed here as well. */
+export const tagName = (tag: string): string => (tagLook.parents() ? tag : tag.split('/').filter(Boolean).pop() ?? tag);
+/** With a click it is on a card. Without, it is where you pick or edit tags, and there the whole name counts. */
 export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: () => void): HTMLElement {
 	const st = Object.hasOwn(b.tagStyle, tag) ? b.tagStyle[tag] : undefined;
 	const color = st?.c && TAG_COLORS.includes(st.c) ? ` wa-c-${st.c}` : '';
@@ -28,10 +32,11 @@ export function tagPill(parent: HTMLElement, tag: string, b: Board, onClick?: ()
 			}
 		}
 	} else if (st?.i) icon(p, st.i);
-	p.createSpan({ text: tag });
+	const name = onClick ? tagName(tag) : tag;
+	p.createSpan({ text: name });
 	if (onClick) {
 		p.addClass('is-click');
-		setTooltip(p, [st?.d, nav ? 'Its color comes from Notebook Navigator' : st?.d ? 'Click to change its look' : 'Click to change its color and icon'].filter(Boolean).join('. '));
+		setTooltip(p, [name === tag ? '' : tag, st?.d, nav ? 'Its color comes from Notebook Navigator' : st?.d ? 'Click to change its look' : 'Click to change its color and icon'].filter(Boolean).join('. '));
 		p.addEventListener('click', e => {
 			e.stopPropagation();
 			onClick();

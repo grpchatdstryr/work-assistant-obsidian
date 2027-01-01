@@ -46,6 +46,17 @@ export class BoardView extends ItemView {
 	override getIcon(): string {
 		return 'square-kanban';
 	}
+	/** The menu Obsidian has for every tab: the three dots, or a right click on the tab. */
+	override onPaneMenu(menu: Menu, source: string): void {
+		super.onPaneMenu(menu, source);
+		if (!this.board) return;
+		const p = this.plugin;
+		const only = this.local('only') === '1';
+		menu.addItem(i => i.setTitle('Timeline').setIcon('calendar-range').setChecked(this.local('time') !== '0').setSection('pane').onClick(() => this.toggleTimeline()));
+		menu.addItem(i => i.setTitle('Side panel: today, people').setIcon('panel-right').setChecked(p.sideOpen()).setSection('pane').onClick(() => void p.toggleSide()));
+		menu.addItem(i => i.setTitle('Today only').setIcon('sun').setChecked(only).setSection('pane').onClick(() => this.toggleTodayOnly()));
+		menu.addItem(i => i.setTitle('Board settings').setIcon('settings').setSection('pane').onClick(() => p.openBoardSettings()));
+	}
 	override getState(): Record<string, unknown> {
 		return { ...super.getState(), board: this.bid };
 	}
@@ -440,8 +451,8 @@ export class BoardView extends ItemView {
 		const m = new Menu();
 		const only = this.local('only') === '1';
 		m.addItem(i => i.setTitle('Timeline').setIcon('calendar-range').setChecked(this.local('time') !== '0').setSection('show').onClick(() => this.toggleTimeline()));
-		m.addItem(i => i.setTitle('Today only').setIcon('sun').setChecked(only).setSection('show').onClick(() => this.toggleTodayOnly()));
 		m.addItem(i => i.setTitle('Side panel: today, people').setIcon('panel-right').setChecked(p.sideOpen()).setSection('show').onClick(() => void p.toggleSide()));
+		m.addItem(i => i.setTitle('Today only').setIcon('sun').setChecked(only).setSection('show').onClick(() => this.toggleTodayOnly()));
 		const h = this.hidden;
 		for (const [k] of COLS) m.addItem(i => i.setTitle(colName(k)).setChecked(!h.has(k)).setSection('cols').onClick(() => this.toggleColumn(k)));
 		m.addItem(i => i.setTitle('Keyboard shortcuts').setIcon('keyboard').setSection('help').onClick(() => p.openKeys()));

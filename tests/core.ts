@@ -9,6 +9,7 @@ export * as block from '../src/core/block';
 export * as weblinks from '../src/core/weblinks';
 export * as keyboard from '../src/core/keyboard';
 export * as typing from '../src/core/typing';
+export * as live from '../src/core/live';
 export { Store } from '../src/store';
 export { makeWelcome } from '../src/welcome';
 export { Vault, TFile, TFolder, makeApp } from './fake/vault';
