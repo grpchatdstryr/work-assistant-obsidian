@@ -7,7 +7,7 @@ import { COLS, colName, hasFilters, noFilters } from '../core/types';
 import { isOverdue, matches } from '../core/cards';
 import { isoD, newId, today0 } from '../core/dates';
 import { reviewDue } from '../core/reports';
-import { button, copyId, icon, inBox } from './kit';
+import { button, copyId, icon, inBox, named } from './kit';
 import { cardKey, drawCard, drawToday, syncList } from './cardview';
 import { drawTimeline } from './timeline';
 import { SearchBox } from './search';
@@ -232,10 +232,10 @@ export class BoardView extends ItemView {
 					: undefined;
 			button(h, { icon: 'eye-off', kind: 'icon', cls: 'wa-hide-col', label: `Hide ${n}`, onClick: () => this.toggleColumn(k) });
 			const count = h.createSpan({ cls: 'wa-count' });
-			const list = col.createEl('ol', { cls: 'wa-list' });
+			const list = named(col.createEl('ol', { cls: 'wa-list' }), n);
 			this.lists.set(k, { list, count, col, clear });
 			const add1 = button(col, { icon: 'plus', text: 'Add a card', cls: 'wa-col-add', onClick: () => p.quickAdd({ status: k }) });
-			add1.setAttribute('aria-label', `Add a card to ${n}`);
+			named(add1, `Add a card to ${n}`);
 		}
 	}
 	private draw(): void {
@@ -292,7 +292,7 @@ export class BoardView extends ItemView {
 			}
 		}
 		if (only) return;
-		for (const [k, n] of COLS) {
+		for (const [k] of COLS) {
 			const l = this.lists.get(k);
 			if (!l) continue;
 			l.col.toggle(!hide.has(k));
@@ -302,7 +302,6 @@ export class BoardView extends ItemView {
 			l.count.setText(filtered && vis.length !== cards.length ? `${vis.length}/${cards.length}` : String(cards.length));
 			l.clear?.toggle(cards.length > 0);
 			l.col.toggleClass('has-cards', cards.length > 0);
-			l.list.setAttribute('aria-label', n);
 			syncList(
 				l.list,
 				vis.map(t => ({ id: t.id, key: cardKey(this.plugin, t, b, on.has(t.id), day), draw: () => drawCard(this.plugin, t, b, on.has(t.id)) })),

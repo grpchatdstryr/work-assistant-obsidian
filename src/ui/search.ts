@@ -33,7 +33,7 @@ export class SearchBox {
 		this.el = parent.createDiv({ cls: 'wa-search' });
 		icon(this.el, 'search');
 		this.pills = this.el.createDiv({ cls: 'wa-search-pills' });
-		this.input = this.el.createEl('input', { type: 'text', placeholder: 'Search or filter', attr: { 'aria-label': 'Search or filter', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'false' } });
+		this.input = this.el.createEl('input', { type: 'text', placeholder: 'Search or filter', attr: { autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'false' } });
 		this.clear = button(this.el, { icon: 'x', kind: 'icon', label: 'Clear search and filters', onClick: () => this.reset() });
 		this.list = this.el.createDiv({ cls: 'wa-search-list', attr: { role: 'listbox' } });
 		this.list.hide();

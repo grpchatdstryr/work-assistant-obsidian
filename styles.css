@@ -120,6 +120,7 @@
 .wa-c-gray { --wa-c: var(--text-muted); }
 
 /* ---------------- small pieces */
+.wa-name { display: none; }
 .wa .wa-ic {
 	display: inline-flex;
 	flex: none;
@@ -2106,7 +2107,8 @@ body.wa-dragging * {
 }
 .wa-editor .wa-view {
 	min-height: var(--input-height, 30px);
-	padding: 5px 10px;
+	padding: 5px 8px;
+	font-size: var(--font-ui-small);
 	border: var(--input-border-width, 1px) solid var(--background-modifier-border);
 	border-radius: var(--input-radius, 5px);
 	background: var(--background-modifier-form-field);
@@ -2124,11 +2126,11 @@ body.wa-dragging * {
 	--list-spacing: 0;
 	min-height: max(var(--input-height, 30px), var(--wa-min, 0px));
 	max-height: max(160px, 60vh);
-	padding: 8px 12px;
+	padding: 6px 8px;
 	overflow: auto;
 }
 .wa-editor .wa-view.markdown-rendered :is(ul, ol) { margin-block: 0; }
-.wa-editor .wa-field > textarea { padding: 8px 12px; }
+.wa-editor .wa-field > textarea { padding: 6px 8px; }
 .wa-editor .wa-view.markdown-rendered > :first-child { margin-top: 0; }
 .wa-editor .wa-view.markdown-rendered > :last-child { margin-bottom: 0; }
 /* the big box: one editor, with the marks showing only where the cursor is (src/ui/live.ts). Going in and out changes
@@ -2140,7 +2142,7 @@ body.wa-dragging * {
 	outline: none;
 	background: var(--background-modifier-form-field);
 	color: var(--text-normal);
-	font-size: inherit;
+	font-size: var(--font-ui-small);
 	cursor: text;
 }
 .wa-editor .wa-live .cm-editor:is(:hover, .cm-focused) {
@@ -2153,14 +2155,27 @@ body.wa-dragging * {
 	line-height: 1.5;
 }
 .wa-editor .wa-live .cm-content {
-	min-height: calc(var(--wa-rows, 2) * 1.5em + 16px);
-	padding: 8px 0;
+	min-height: calc(var(--wa-rows, 2) * 1.5em + 12px);
+	padding: 6px 0;
 	caret-color: var(--caret-color, var(--text-normal));
 }
-.wa-editor .wa-live .cm-line { padding: 0 12px; }
-.wa-editor .wa-live .cm-placeholder {
+.wa-editor .wa-live .cm-line { padding: 0 var(--wa-in); }
+/* the hint and the editor share one spot, so the box is as tall as the taller of the two */
+.wa-editor .wa-live {
+	/* the same size and the same left edge as the one-line boxes */
+	--wa-in: 8px;
+	display: grid;
+	font-size: var(--font-ui-small);
+}
+.wa-editor .wa-live > * {
+	grid-area: 1 / 1;
+	min-width: 0;
+}
+.wa-editor .wa-live-hint {
+	padding: calc(6px + var(--input-border-width, 1px)) calc(var(--wa-in) + var(--input-border-width, 1px));
 	color: var(--text-faint);
-	white-space: pre-wrap;
+	line-height: 1.5;
+	pointer-events: none;
 }
 .wa-live .is-bold { font-weight: var(--bold-weight, 600); }
 .wa-live .is-slanted { font-style: italic; }
@@ -2188,16 +2203,16 @@ body.wa-dragging * {
 .wa-live .cm-line.is-h2 { font-size: 1.25em; }
 .wa-live .cm-line.is-h3 { font-size: 1.12em; }
 .wa-live .cm-line.is-rule {
-	background: linear-gradient(var(--hr-color, var(--wa-line)), var(--hr-color, var(--wa-line))) center / calc(100% - 24px) 1px no-repeat;
+	background: linear-gradient(var(--hr-color, var(--wa-line)), var(--hr-color, var(--wa-line))) center / calc(100% - 2 * var(--wa-in)) 1px no-repeat;
 }
 .wa-editor .wa-live .cm-line.is-quote {
-	padding-inline-start: calc(12px + var(--wa-d) * 14px);
-	background: linear-gradient(var(--blockquote-border-color, var(--wa-accent)), var(--blockquote-border-color, var(--wa-accent))) 12px 0 / 2px 100% no-repeat;
+	padding-inline-start: calc(var(--wa-in) + var(--wa-d) * 14px);
+	background: linear-gradient(var(--blockquote-border-color, var(--wa-accent)), var(--blockquote-border-color, var(--wa-accent))) var(--wa-in) 0 / 2px 100% no-repeat;
 	color: var(--blockquote-color, inherit);
 }
 /* a list item: the bullet stands left of the text, and the next lines of a long one start under the first */
 .wa-editor .wa-live .cm-line.is-item {
-	padding-inline-start: calc(12px + (var(--wa-d) + 1) * 1.7em);
+	padding-inline-start: calc(var(--wa-in) + (var(--wa-d) + 1) * 1.7em);
 	text-indent: -1.7em;
 }
 .wa-live .is-lead {
@@ -2229,7 +2244,7 @@ body.wa-dragging * {
 .wa-live span.is-drawn > p { display: inline; }
 .wa-live span.is-drawn img { max-width: 100%; }
 .wa-live div.is-drawn {
-	padding: 4px 12px;
+	padding: 4px var(--wa-in);
 	overflow-x: auto;
 }
 .wa-live div.is-drawn > :first-child { margin-top: 0; }
@@ -2488,9 +2503,11 @@ body.wa-dragging * {
 	border-radius: calc(var(--wa-box) / 2);
 	font-size: var(--font-ui-small);
 }
+.is-phone .modal.wa-popup .wa-live-hint {
+	padding-block: calc(11px + var(--input-border-width, 1px));
+}
 .is-phone .modal.wa-popup .wa-live .cm-content { padding-block: 11px; }
-.is-phone .modal.wa-popup .wa-live .cm-line { padding-inline-end: var(--wa-edge); }
-.is-phone .modal.wa-popup .wa-live .cm-line:not(.is-item, .is-quote) { padding-inline-start: var(--wa-edge); }
+.is-phone .modal.wa-popup .wa-live { --wa-in: var(--wa-edge); }
 .is-phone .modal.wa-popup textarea {
 	max-height: max(110px, calc(var(--wa-room, 100vh) - 230px));
 }

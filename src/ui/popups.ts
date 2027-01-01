@@ -10,7 +10,7 @@ import { WD, addD, ago, fmtDate, fmtDueTime, fmtLong, isoD, newId, pd, today0, w
 import type { Range } from '../core/reports';
 import { dailyText, reportRange, reportText } from '../core/reports';
 import { slug } from '../core/format';
-import { Popup, button, copy, icon, pill, say, segment, toast } from './kit';
+import { Popup, button, copy, icon, named, pill, say, segment, toast } from './kit';
 import { plain, renderLine, renderMarkdown } from './text';
 import { suggestTags } from './tags';
 
@@ -48,7 +48,7 @@ export class QuickAddPopup extends Popup {
 		const w = el.createDiv({ cls: 'wa-quick-line' });
 		icon(w, 'plus');
 		this.line = this.input(w, { value: this.start.text, placeholder: 'Fix vpn fri, bug, high', max: 300 });
-		this.line.setAttribute('aria-label', 'Quick add a card');
+		named(this.line, 'Quick add a card');
 		this.pv = el.createDiv({ cls: 'wa-quick-pills', attr: { 'aria-live': 'polite' } });
 		this.opts = el.createDiv({ cls: 'wa-options' });
 		if (this.start.goal) el.createEl('p', { cls: 'wa-dim', text: 'The note it came from is linked in the card.' });
@@ -258,7 +258,7 @@ export class InboxPopup extends ListPopup {
 		const el = this.contentEl;
 		const f = el.createDiv({ cls: 'wa-row wa-say' });
 		this.line = this.input(f, { placeholder: 'Type a thought, press Enter', max: 2000 });
-		this.line.setAttribute('aria-label', 'New thought');
+		named(this.line, 'New thought');
 		this.main(f, 'Save', () => this.add());
 		this.line.addEventListener('keydown', e => {
 			if (e.key !== 'Enter' || e.isComposing || e.ctrlKey || e.metaKey) return;
@@ -326,7 +326,7 @@ export class ParkQuick extends Popup {
 	constructor(plugin: WorkAssistantPlugin, board: Board) {
 		super(plugin, 'Park an idea', 'small');
 		const i = this.input(this.contentEl, { placeholder: 'The shiny idea, in a few words', max: 300 });
-		i.setAttribute('aria-label', 'The idea');
+		named(i, 'The idea');
 		this.contentEl.createEl('p', { cls: 'wa-dim', text: 'It waits in the parking lot. Sort it at the weekly review.' });
 		const go = () => {
 			const v = i.value.trim();

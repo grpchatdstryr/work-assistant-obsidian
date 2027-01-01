@@ -4,7 +4,7 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { EditorState, Prec, RangeSet, StateEffect, StateField } from '@codemirror/state';
 import type { Extension, Range } from '@codemirror/state';
-import { Decoration, EditorView, WidgetType, keymap, placeholder } from '@codemirror/view';
+import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
 import type { DecorationSet, KeyBinding } from '@codemirror/view';
 import { Component } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
@@ -15,6 +15,7 @@ import type { Bit, Known } from '../core/live';
 import { around, enter, indent, linkOver, wrap } from '../core/typing';
 import type { Change } from '../core/typing';
 import { webLink } from '../core/weblinks';
+import { named } from './kit';
 import type { LinkPicker, TypeBox } from './text';
 import { openLink, parts, renderLine, renderMarkdown } from './text';
 
@@ -28,6 +29,7 @@ export interface LiveOptions {
 	picker: LinkPicker;
 	value: string;
 	hint: string;
+	/** The id of the word above the box, its name for screen readers. */
 	label: string;
 	onChange: (v: string) => void;
 	/** A checkbox was ticked. The new text is in already. */
@@ -144,8 +146,7 @@ export class LiveBox {
 			this.looks(),
 			history(),
 			EditorView.lineWrapping,
-			placeholder(o.hint),
-			EditorView.contentAttributes.of({ 'aria-label': o.label, 'aria-multiline': 'true', spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
+			EditorView.contentAttributes.of({ ...(o.label ? { 'aria-labelledby': o.label } : {}), 'aria-placeholder': o.hint, 'aria-multiline': 'true', spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
 			/* the pick list gets the keys first */
 			Prec.highest(EditorView.domEventHandlers({ keydown: e => picker.key(box, e) })),
 			Prec.high(
@@ -173,12 +174,21 @@ export class LiveBox {
 				},
 			}),
 			EditorView.updateListener.of(u => {
-				if (u.docChanged) o.onChange(u.state.doc.toString());
+				if (u.docChanged) {
+					o.onChange(u.state.doc.toString());
+					empty();
+				}
 				/* after the editor is done with this change: the list asks where the cursor is on screen */
 				if (u.docChanged || u.transactions.some(t => t.isUserEvent('select.pointer'))) window.setTimeout(() => this.view.dom.isConnected && this.view.hasFocus && picker.update(box), 0);
 			}),
 		];
 		this.view = new EditorView({ parent, state: EditorState.create({ doc: o.value, extensions: ext }) });
+		/* the hint lies behind the text, not in it: in it, the cursor gets as tall as all its lines */
+		const hint = parent.createDiv({ cls: 'wa-live-hint', text: o.hint, attr: { 'aria-hidden': 'true' } });
+		const empty = () => hint.toggle(!this.view.state.doc.length);
+		empty();
+		/* a long hint makes the box taller than its text. a click there counts too */
+		parent.addEventListener('click', e => !this.view.contentDOM.contains(e.target as Node) && !this.view.hasFocus && this.view.focus());
 		owner.register(() => this.view.destroy());
 	}
 	focus(): void {
@@ -232,7 +242,7 @@ export class LiveBox {
 		const mine = new WeakMap<HTMLElement, Component>();
 		const draw: Draw = (b, el, view) => {
 			if (b.k === 'item' && b.what === 'box') {
-				const c = el.createEl('input', { type: 'checkbox', cls: 'task-list-item-checkbox', attr: { 'aria-label': 'Done', tabindex: '-1' } });
+				const c = named(el.createEl('input', { type: 'checkbox', cls: 'task-list-item-checkbox', attr: { tabindex: '-1' } }), 'Done');
 				c.checked = b.on;
 				c.addEventListener('mousedown', e => e.preventDefault());
 				c.addEventListener('click', e => {

@@ -7,7 +7,7 @@ import { AI_ROLES, createdDay, dueText, hasDone, holder, isLater, isLow, isMed, 
 import { ago, fmtDate, fmtDue, pd } from '../core/dates';
 import { URL_RE } from '../core/weblinks';
 import { peopleIn, withNamed } from '../core/links';
-import { button, hint, icon, inBox, pill, toast } from './kit';
+import { button, hint, icon, inBox, named, pill, toast } from './kit';
 import { LinkPicker, linkChips, parts, plain, preview, renderLine } from './text';
 import { tagLook, tagName, tagPill } from './tags';
 import { ENERGY } from './editor';
@@ -37,7 +37,8 @@ function energyPill(el: HTMLElement, t: Card): void {
 }
 
 export function drawCard(plugin: WorkAssistantPlugin, t: Card, b: Board, today: boolean): HTMLElement {
-	const el = createEl('li', { cls: `wa-card ${tone(t)}`, attr: { tabindex: '0', 'data-id': t.id, 'aria-label': `${t.title}, ${colName(t.status)}` } });
+	const el = createEl('li', { cls: `wa-card ${tone(t)}`, attr: { tabindex: '0', 'data-id': t.id } });
+	named(el, `${t.title}, ${colName(t.status)}`, el);
 	hint(el, facts(t), { delay: 900 });
 	const top = el.createDiv({ cls: 'wa-pills' });
 	if (t.high) pill(top, 'High', 'is-high');
@@ -158,7 +159,8 @@ export function editNext(plugin: WorkAssistantPlugin, p: HTMLElement, id: string
 	p.empty();
 	p.addClass('is-editing');
 	icon(p, 'arrow-right');
-	const i = p.createEl('input', { type: 'text', value: t.next, placeholder: "First tiny step, like 'open the file'", attr: { maxlength: '200', 'aria-label': `Next step for ${t.title}` } });
+	const i = p.createEl('input', { type: 'text', value: t.next, placeholder: "First tiny step, like 'open the file'", attr: { maxlength: '200' } });
+	named(i, `Next step for ${t.title}`);
 	const pick = new LinkPicker(plugin, () => b, id);
 	pick.attach(i);
 	let over = false;
@@ -199,7 +201,7 @@ const before = new Map<string, Status>();
 /** The box in front of a today card: done with one click, like a task in a note. */
 function tick(plugin: WorkAssistantPlugin, parent: HTMLElement, t: Card): void {
 	const l = parent.createEl('label', { cls: 'wa-tick' });
-	const c = l.createEl('input', { type: 'checkbox', cls: 'task-list-item-checkbox', attr: { 'aria-label': `Done: ${t.title}` } });
+	const c = named(l.createEl('input', { type: 'checkbox', cls: 'task-list-item-checkbox' }), `Done: ${t.title}`);
 	c.checked = t.status === 'done';
 	setTooltip(l, c.checked ? 'Not done after all' : 'Mark as done');
 	c.addEventListener('change', () => {
@@ -210,7 +212,8 @@ function tick(plugin: WorkAssistantPlugin, parent: HTMLElement, t: Card): void {
 }
 /** One line on the today list. The card stays in its column, this only points to it. */
 export function drawToday(plugin: WorkAssistantPlugin, t: Card, b: Board): HTMLElement {
-	const el = createEl('li', { cls: `wa-card wa-today-item ${tone(t)}`, attr: { tabindex: '0', 'data-id': t.id, 'aria-label': `${t.title}, ${colName(t.status)}` } });
+	const el = createEl('li', { cls: `wa-card wa-today-item ${tone(t)}`, attr: { tabindex: '0', 'data-id': t.id } });
+	named(el, `${t.title}, ${colName(t.status)}`, el);
 	const head = el.createDiv({ cls: 'wa-today-head' });
 	tick(plugin, head, t);
 	head.createDiv({ cls: 'wa-card-title', text: bare(t.title) || t.title });

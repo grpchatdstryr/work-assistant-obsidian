@@ -9,6 +9,15 @@ export function icon(parent: HTMLElement, name: string, cls = ''): HTMLElement {
 	setIcon(s, name);
 	return s;
 }
+let names = 0;
+/** A name for screen readers only. Obsidian shows a tooltip over everything with an aria-label, also over a box you type in,
+    so the name is a hidden word next to it instead. */
+export function named<T extends HTMLElement>(el: T, text: string, host: HTMLElement | null = el.parentElement): T {
+	const id = `wa-n${++names}`;
+	(host ?? el).createSpan({ cls: 'wa-name', text, attr: { id } });
+	el.setAttribute('aria-labelledby', id);
+	return el;
+}
 export interface ButtonOptions {
 	text?: string;
 	icon?: string;
@@ -39,7 +48,7 @@ export const pill = (parent: HTMLElement, text: string, cls = '', tip = ''): HTM
 };
 /** A row of choices where one is on. */
 export function segment<T extends string | number>(parent: HTMLElement, label: string, opts: [T, string][], on: T, pick: (v: T) => void): HTMLElement {
-	const g = parent.createDiv({ cls: 'wa-seg', attr: { role: 'group', 'aria-label': label } });
+	const g = named(parent.createDiv({ cls: 'wa-seg', attr: { role: 'group' } }), label);
 	for (const [v, l] of opts) {
 		const b = g.createEl('button', { text: l, attr: { type: 'button', 'aria-pressed': String(v === on) } });
 		b.addEventListener('click', () => pick(v));
@@ -184,8 +193,8 @@ export abstract class Popup extends Modal {
 		const f = this.foot ?? this.bar().left.parentElement;
 		if (!f) return;
 		f.addClass('is-asking');
-		const w = f.createDiv({ cls: 'wa-ask', attr: { role: 'alertdialog', 'aria-label': 'Discard changes?' } });
-		w.createEl('b', { text: 'Discard changes?' });
+		const w = f.createDiv({ cls: 'wa-ask', attr: { role: 'alertdialog', 'aria-labelledby': 'wa-discard' } });
+		w.createEl('b', { text: 'Discard changes?', attr: { id: 'wa-discard' } });
 		const keep = button(w, { text: 'Keep editing', onClick: () => this.keep() });
 		button(w, { text: 'Discard', kind: 'danger', onClick: () => this.finish() });
 		this.ask = w;
@@ -223,9 +232,7 @@ export abstract class Popup extends Modal {
 	}
 	/** Obsidian's own search box, with its icon and its clear button. */
 	protected search(parent: HTMLElement, hint: string, value: string, go: (v: string) => void): HTMLInputElement {
-		const s = new SearchComponent(parent).setPlaceholder(hint).setValue(value).onChange(go);
-		s.inputEl.setAttribute('aria-label', hint);
-		return s.inputEl;
+		return new SearchComponent(parent).setPlaceholder(hint).setValue(value).onChange(go).inputEl;
 	}
 	/** Puts the cursor in a box, on a computer. Phones wait for a tap, so the keyboard doesn't jump up. */
 	protected focus(el: HTMLElement): void {
@@ -233,10 +240,11 @@ export abstract class Popup extends Modal {
 	}
 }
 let ids = 0;
-/** A box for a date or a time. An iPhone shows an empty one as a blank pill, so on a phone it says what it is for. Call sync after setting it yourself. */
-export function dateBox(parent: HTMLElement, value = '', attr: Record<string, string> = {}, type: 'date' | 'time' = 'date'): { input: HTMLInputElement; sync: () => void } {
+/** A box for a date or a time. `name` is for screen readers, when there is no label. An iPhone shows an empty one as a blank pill, so on a phone it says what it is for. Call sync after setting it yourself. */
+export function dateBox(parent: HTMLElement, value = '', name = '', type: 'date' | 'time' = 'date'): { input: HTMLInputElement; sync: () => void } {
 	const w = parent.createSpan({ cls: 'wa-date-box' });
-	const input = w.createEl('input', { type, value, attr });
+	const input = w.createEl('input', { type, value });
+	if (name) named(input, name);
 	const h = w.createSpan({ cls: 'wa-date-hint', text: `Pick a ${type}`, attr: { 'aria-hidden': 'true' } });
 	icon(h, type === 'date' ? 'calendar' : 'clock');
 	const sync = () => w.toggleClass('is-empty', !input.value);

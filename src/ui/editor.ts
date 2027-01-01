@@ -9,7 +9,7 @@ import { cardAsText, createdDay, findPerson, hasDone, isArchived, isLow, isMed, 
 import { dueTime, fmtD, fmtFull, pd } from '../core/dates';
 import { sourceAt } from '../core/typing';
 import { LINK_KEYS, peopleIn, withNamed } from '../core/links';
-import { Popup, button, copy, copyId, dateBox, grow, icon, say, toast } from './kit';
+import { Popup, button, copy, copyId, dateBox, grow, icon, named, say, toast } from './kit';
 import { LinkPicker, backlinks, boxesMatch, cardChip, noteChip, caretTop, lettersBefore, parts, plain, renderLine, renderMarkdown } from './text';
 import { LiveBox } from './live';
 import { ChipField, suggestTags, tagPill } from './tags';
@@ -122,7 +122,7 @@ export class CardEditor extends Popup {
 		title.addEventListener('input', () => (this.vals.title = title.value));
 		if (!this.id || !this.vals.title) this.focus(title);
 
-		const fl = el.createDiv({ cls: 'wa-flags', attr: { role: 'group', 'aria-label': 'Priority and when' } });
+		const fl = named(el.createDiv({ cls: 'wa-flags', attr: { role: 'group' } }), 'Priority and when');
 		const drawFlags = () => {
 			fl.empty();
 			FLAGS.forEach(([k, name, ic, tip]) => {
@@ -148,7 +148,7 @@ export class CardEditor extends Popup {
 		drawFlags();
 
 		const sw = this.field(el, 'Status');
-		const row = sw.createDiv({ cls: 'wa-flags', attr: { role: 'radiogroup', 'aria-label': 'Status' } });
+		const row = named(sw.createDiv({ cls: 'wa-flags', attr: { role: 'radiogroup' } }), 'Status');
 		let blockedBox: HTMLElement | null = null;
 		const drawStatus = () => {
 			row.empty();
@@ -173,7 +173,7 @@ export class CardEditor extends Popup {
 		/* the time is extra: a quiet button under the date, and a box only once you want one */
 		const add = button(dw, { text: 'Add a time', icon: 'clock', kind: 'link', cls: 'wa-add-time' });
 		const tr = dw.createDiv({ cls: 'wa-due-row' });
-		const { input: time, sync: syncTime } = dateBox(tr, dueTime(this.vals.due), { 'aria-label': 'Time it is due' }, 'time');
+		const { input: time, sync: syncTime } = dateBox(tr, dueTime(this.vals.due), 'Time it is due', 'time');
 		const noTime = button(tr, { icon: 'x', kind: 'icon', label: 'Clear the time, keep the date' });
 		let timed = !!time.value;
 		const setDue = () => {
@@ -230,7 +230,7 @@ export class CardEditor extends Popup {
 		this.main(right, t ? 'Save' : 'Add card', () => this.save());
 	}
 	private energyRow(w: HTMLElement): void {
-		const row = w.createDiv({ cls: 'wa-flags', attr: { role: 'radiogroup', 'aria-label': 'Energy it takes' } });
+		const row = named(w.createDiv({ cls: 'wa-flags', attr: { role: 'radiogroup' } }), 'Energy it takes');
 		const draw = () => {
 			row.empty();
 			ENERGY.forEach(([k, name, ic]) => {
@@ -250,7 +250,7 @@ export class CardEditor extends Popup {
 	/** A one-line box. Links in it show as links until you click in. */
 	private line(w: HTMLElement, key: LineKey, placeholder: string, max: number, words = false): void {
 		const i = this.input(w, { value: this.vals[key], placeholder, max });
-		const v = w.createDiv({ cls: 'wa-view is-line', attr: { tabindex: '0', role: 'button', 'aria-label': 'Text with links. Click to edit' } });
+		const v = named(w.createDiv({ cls: 'wa-view is-line', attr: { tabindex: '0', role: 'button' } }), 'Text with links. Click to edit');
 		const show = () => {
 			const b = this.board;
 			const linked = this.vals[key] && (parts(this.plugin, this.vals[key], b).some(p => !('text' in p)) || /(https?|obsidian):\/\//i.test(this.vals[key]));
@@ -292,6 +292,7 @@ export class CardEditor extends Popup {
 		d.setCssProps({ '--wa-rows': String(rows) });
 		try {
 			const label = w.querySelector<HTMLLabelElement>('.wa-label');
+			if (label) label.id = `${w.dataset.for ?? ''}-name`;
 			const box = new LiveBox(d, {
 				plugin: this.plugin,
 				board: () => this.board,
@@ -300,7 +301,7 @@ export class CardEditor extends Popup {
 				picker: this.picker,
 				value: this.vals[key],
 				hint: placeholder,
-				label: label?.firstChild?.textContent ?? '',
+				label: label?.id ?? '',
 				onChange: v => (this.vals[key] = v),
 				onTick: () => this.saveTick(key),
 			});
@@ -315,7 +316,7 @@ export class CardEditor extends Popup {
 	/** The box without live preview. It shows formatted until you click in, and its checkboxes work right there. */
 	private swap(w: HTMLElement, key: BigKey, placeholder: string, rows: number): void {
 		const a = this.area(w, { value: this.vals[key], placeholder, rows });
-		const v = w.createDiv({ cls: 'wa-view markdown-rendered', attr: { tabindex: '0', role: 'button', 'aria-label': 'Formatted text. Click to edit' } });
+		const v = named(w.createDiv({ cls: 'wa-view markdown-rendered', attr: { tabindex: '0', role: 'button' } }), 'Formatted text. Click to edit');
 		let turn = 0;
 		const draw = () =>
 			renderMarkdown(this.plugin, v, this.vals[key], this.board, this.from, this.comp, n => {
@@ -610,7 +611,7 @@ export class BlockedAsk extends Popup {
 		const el = this.contentEl;
 		el.createEl('p', { cls: 'wa-dim', text: card.title });
 		const i = this.input(el, { placeholder: "Like: waiting on @mike, or a card's name", max: 200 });
-		i.setAttribute('aria-label', `What ${card.title} is blocked on`);
+		named(i, `What ${card.title} is blocked on`);
 		el.createEl('p', { cls: 'wa-dim', text: 'Shows on the card. Leave it empty to skip.' });
 		const pick = new LinkPicker(plugin, () => board, card.id);
 		pick.attach(i, true);

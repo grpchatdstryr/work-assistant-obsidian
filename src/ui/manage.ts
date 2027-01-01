@@ -4,7 +4,7 @@ import type WorkAssistantPlugin from '../main';
 import type { Board, TagStyle } from '../core/types';
 import { ICON_WORDS } from '../core/iconwords';
 import { fmtD } from '../core/dates';
-import { Confirm, Popup, button, copy, icon, say, toast } from './kit';
+import { Confirm, Popup, button, copy, icon, named, say, toast } from './kit';
 import { TAG_COLORS, tagLook, tagPill } from './tags';
 
 export const LOOKS: [string, string][] = [
@@ -57,7 +57,7 @@ export class BoardSettings extends Popup {
 		const desc = this.area(this.field(el, 'About this board', 'shows on top of the board'), { value: b.desc, rows: 4, placeholder: 'What is this board for? Links and lists work.' });
 		let look = b.look;
 		const lw = this.field(el, 'Color', 'the four colors show in dark mode');
-		const row = lw.createDiv({ cls: 'wa-flags', attr: { role: 'radiogroup', 'aria-label': 'Color' } });
+		const row = named(lw.createDiv({ cls: 'wa-flags', attr: { role: 'radiogroup' } }), 'Color');
 		const draw = () => {
 			row.empty();
 			for (const [k, n] of LOOKS) {
@@ -263,9 +263,9 @@ export class TagsPopup extends Popup {
 		pick.setAttribute('aria-expanded', String(this.picking === g));
 		const d = this.input(w, { value: st.d, placeholder: `What ${g} means, like: servers, networking`, max: 120 });
 		d.dataset.note = '';
-		d.setAttribute('aria-label', `Note for ${g}`);
+		named(d, `Note for ${g}`);
 		d.addEventListener('change', () => this.set(g, { d: d.value.trim() }));
-		const sw = w.createDiv({ cls: 'wa-swatches', attr: { role: 'group', 'aria-label': `Color for ${g}` } });
+		const sw = named(w.createDiv({ cls: 'wa-swatches', attr: { role: 'group' } }), `Color for ${g}`);
 		for (const c of ['', ...TAG_COLORS]) {
 			const x = sw.createEl('button', { cls: `wa-swatch${c ? ` wa-c-${c}` : ' is-none'}`, attr: { type: 'button', 'aria-label': c || 'No color', 'aria-pressed': String((st.c ?? '') === c) } });
 			x.addEventListener('click', () => this.set(g, { c }));

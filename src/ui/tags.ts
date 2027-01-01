@@ -81,7 +81,7 @@ export class ChipField {
 	) {
 		this.vals = [...o.values];
 		this.box = parent.createDiv({ cls: 'wa-chips' });
-		this.input = this.box.createEl('input', { type: 'text', placeholder: o.placeholder, attr: { autocomplete: 'off', maxlength: '80', 'aria-label': o.placeholder } });
+		this.input = this.box.createEl('input', { type: 'text', placeholder: o.placeholder, attr: { autocomplete: 'off', maxlength: '80' } });
 		if (o.id) this.input.id = o.id;
 		this.list = parent.createDiv({ cls: 'wa-options' });
 		this.box.addEventListener('click', e => e.target === this.box && this.input.focus());
