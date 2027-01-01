@@ -442,7 +442,21 @@ body:has(.modal.wa-popup) .popover.hover-popover {
 	font-size: var(--font-ui-smaller);
 }
 .notice button.wa-undo:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
-.is-mobile .notice button.wa-undo { height: 34px; }
+.is-mobile .notice button.wa-undo { height: 32px; }
+/* src/ui/phone.ts: the part of the screen that an open side panel leaves free */
+.notice.wa-fit {
+	position: relative;
+	left: var(--wa-dx);
+	width: var(--wa-w);
+	min-width: 0;
+	max-width: none;
+}
+/* a phone has no room to spare: one line for what happened, one for the card */
+.is-phone .notice .wa-toast-text { line-height: 1.35; }
+.is-phone .notice .wa-toast-about {
+	-webkit-line-clamp: 1;
+	word-break: break-all;
+}
 .wa-mirror {
 	position: fixed;
 	visibility: hidden;

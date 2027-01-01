@@ -2,7 +2,7 @@
 import { Modal, Notice, Platform, SearchComponent, setIcon, setTooltip } from 'obsidian';
 import type { TooltipOptions } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
-import { followKeyboard } from './phone';
+import { followKeyboard, keepClear } from './phone';
 
 export function icon(parent: HTMLElement, name: string, cls = ''): HTMLElement {
 	const s = parent.createSpan({ cls: `wa-ic ${cls}`.trim(), attr: { 'aria-hidden': 'true' } });
@@ -55,14 +55,19 @@ export function segment<T extends string | number>(parent: HTMLElement, label: s
 	}
 	return g;
 }
+function show(text: string, ms: number): Notice {
+	const n = new Notice(text, ms);
+	if (Platform.isMobile) keepClear(n.containerEl);
+	return n;
+}
 /** Obsidian's own notice. Give it two texts, what happened and the card it happened to, and they get a line each. */
 export function toast(text: string | [what: string, about: string], undo?: () => unknown, label = 'Undo'): void {
 	if (!undo && typeof text === 'string') {
-		new Notice(text, 3000);
+		show(text, 3000);
 		return;
 	}
 	const [what, about] = typeof text === 'string' ? [text, ''] : text;
-	const n = new Notice('', undo ? 7000 : 3000);
+	const n = show('', undo ? 7000 : 3000);
 	n.messageEl.addClass('wa-toast');
 	const w = n.messageEl.createDiv({ cls: 'wa-toast-text' });
 	w.createDiv({ text: what });
@@ -72,7 +77,7 @@ export function toast(text: string | [what: string, about: string], undo?: () =>
 	b.addEventListener('click', e => {
 		e.stopPropagation();
 		n.hide();
-		Promise.resolve(undo()).catch(err => new Notice(`Could not undo: ${err instanceof Error ? err.message : String(err)}`));
+		Promise.resolve(undo()).catch(err => toast(`Could not undo: ${say(err)}`));
 	});
 }
 export const say = (e: unknown): string => (e instanceof Error ? e.message : String(e));

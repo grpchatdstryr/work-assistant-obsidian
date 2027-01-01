@@ -1,4 +1,5 @@
-/* Phones only: keeps a popup sitting right on top of the on-screen keyboard. The look is in styles.css, under "phones". */
+/* Phones and tablets: keeps a popup sitting right on top of the on-screen keyboard, and a notice out from under an open side
+   panel. The look is in styles.css, under "phones". */
 import { roomNow } from '../core/keyboard';
 import type { Room } from '../core/keyboard';
 
@@ -69,4 +70,35 @@ export function followKeyboard(el: HTMLElement): () => void {
 		doc.removeEventListener('focusin', soon);
 		doc.removeEventListener('focusout', soon);
 	};
+}
+/** With a side panel open, Obsidian pushes the page you were on aside, and it lies over part of a notice. This keeps the
+    whole notice in the part you can see, for as long as it shows. It looks at what is really on top, so it works for both panels. */
+export function keepClear(el: HTMLElement): void {
+	const { win, doc } = el;
+	/* a finger on it may be pushing it away: don't pull it back */
+	let held = false;
+	el.addEventListener('touchstart', () => (held = true), { passive: true });
+	for (const k of ['touchend', 'touchcancel']) el.addEventListener(k, () => (held = false), { passive: true });
+	const look = () => {
+		if (held) return;
+		/* back to where Obsidian put it, and measure from there. Nothing is painted in between */
+		el.removeClass('wa-fit');
+		const r = el.getBoundingClientRect();
+		const y = (r.top + r.bottom) / 2;
+		const free = (x: number): boolean => el.contains(doc.elementFromPoint(x, y));
+		let a = r.left + 2;
+		let z = r.right - 2;
+		if (r.width < 120 || (free(a + 12) && free(z - 12))) return;
+		while (a < z && !free(a)) a += 4;
+		while (z > a && !free(z)) z -= 4;
+		/* still sliding in, or hardly any room: leave it */
+		if (z - a < 180) return;
+		const left = a > r.left + 2 ? a + 10 : r.left;
+		const right = z < r.right - 2 ? z - 10 : r.right;
+		el.setCssProps({ '--wa-dx': '0px', '--wa-w': `${right - left}px` });
+		el.addClass('wa-fit');
+		el.setCssProps({ '--wa-dx': `${left - el.getBoundingClientRect().left}px` });
+	};
+	win.requestAnimationFrame(look);
+	const t = win.setInterval(() => (el.isConnected ? look() : win.clearInterval(t)), 100);
 }
