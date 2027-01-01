@@ -1,6 +1,6 @@
-/* The board: a tab like any other in Obsidian. Header, timeline, six columns. */
-import { Component, ItemView, Menu, Platform, Scope, setTooltip } from 'obsidian';
-import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
+/* The board: a tab like any other in Obsidian, and it belongs to the board's own file, board.md. Header, timeline, six columns. */
+import { Component, FileView, Menu, Platform, Scope, setTooltip } from 'obsidian';
+import type { TFile, ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import type WorkAssistantPlugin from '../main';
 import type { Board, Card } from '../core/types';
 import { COLS, colName, hasFilters, noFilters } from '../core/types';
@@ -9,6 +9,7 @@ import { isoD, newId, today0 } from '../core/dates';
 import { reviewDue } from '../core/reports';
 import { button, copyId, icon, inBox, named } from './kit';
 import { edges, ownSwipe } from './phone';
+import { openText } from './boardfile';
 import { cardKey, drawCard, drawToday, syncList } from './cardview';
 import { drawTimeline } from './timeline';
 import { SearchBox } from './search';
@@ -16,14 +17,18 @@ import { renderMarkdown } from './text';
 
 export const BOARD_VIEW = 'work-assistant-board';
 
-export class BoardView extends ItemView {
+export class BoardView extends FileView {
+	/** The board this tab was last on. It counts when the file doesn't say: a tab from before boards had their file, or a file that is gone. */
 	private bid = '';
+	/** A board to go to as soon as its file is there. */
+	private want = '';
 	private readonly filters = noFilters();
 	private parts: Record<'name' | 'inbox' | 'park' | 'scroll' | 'top' | 'time' | 'cols' | 'today', HTMLElement> | null = null;
 	private lists = new Map<string, { list: HTMLElement; count: HTMLElement; col: HTMLElement; clear?: HTMLElement }>();
 	private search: SearchBox | null = null;
 	private frame = 0;
 	private topKey = '';
+	private drawn = '';
 	private focused = '';
 	private focusedAt = 0;
 	private timeKey = '';
@@ -35,7 +40,8 @@ export class BoardView extends ItemView {
 		private plugin: WorkAssistantPlugin,
 	) {
 		super(leaf);
-		this.navigation = false;
+		/* before you made a board there is no file yet */
+		this.allowNoFile = true;
 		this.scope = new Scope(this.app.scope);
 	}
 	getViewType(): string {
@@ -51,6 +57,8 @@ export class BoardView extends ItemView {
 	override onPaneMenu(menu: Menu, source: string): void {
 		super.onPaneMenu(menu, source);
 		if (!this.board) return;
+		const f = this.file;
+		if (f) menu.addItem(i => i.setTitle('Open as a note').setIcon('file-text').setSection('pane').onClick(() => this.plugin.leave(() => void openText(this.leaf, f))));
 		const p = this.plugin;
 		const only = this.local('only') === '1';
 		menu.addItem(i => i.setTitle('Timeline').setIcon('calendar-range').setChecked(this.local('time') !== '0').setSection('pane').onClick(() => this.toggleTimeline()));
@@ -59,27 +67,53 @@ export class BoardView extends ItemView {
 		menu.addItem(i => i.setTitle('Board settings').setIcon('settings').setSection('pane').onClick(() => p.openBoardSettings()));
 	}
 	override getState(): Record<string, unknown> {
-		return { ...super.getState(), board: this.bid };
+		return { ...super.getState(), board: this.board?.id ?? this.bid };
 	}
 	override async setState(state: unknown, result: ViewStateResult): Promise<void> {
-		const b = (state as { board?: unknown } | null)?.board;
-		if (typeof b === 'string' && b) this.bid = b;
-		await super.setState(state, result);
+		const s = { ...(state as { board?: unknown; file?: unknown } | null) };
+		if (typeof s.board === 'string' && s.board) this.bid = s.board;
+		if (!s.file) s.file = this.plugin.store.fileOf('board', this.bid)?.path;
+		if (s.file) await super.setState(s, result);
 		this.redraw();
+	}
+	override async onLoadFile(file: TFile): Promise<void> {
+		await super.onLoadFile(file);
+		this.want = '';
+		this.redraw();
+	}
+	override async onRename(file: TFile): Promise<void> {
+		await super.onRename(file);
+		this.contentEl.dataset.title = '';
+		this.redraw();
+	}
+	/** Puts this tab on a board's file without a step in its history. */
+	private async adopt(path: string): Promise<void> {
+		if (this.file?.path !== path) await super.setState({ file: path }, { history: false });
 	}
 	get board(): Board | null {
 		const s = this.plugin.store;
-		return s.boards.get(this.bid) ?? s.boards.get(this.plugin.boardId) ?? s.boardList()[0] ?? null;
+		const own = this.file && s.whatIs(this.file.path);
+		return (own?.kind === 'board' ? s.boards.get(own.id) : null) ?? s.boards.get(this.bid) ?? s.boards.get(this.plugin.boardId) ?? s.boardList()[0] ?? null;
 	}
 	show(bid: string): void {
-		this.bid = bid;
-		Object.assign(this.filters, noFilters());
 		this.plugin.setBoard(bid);
-		this.app.workspace.requestSaveLayout();
-		this.redraw();
+		const path = this.plugin.store.fileOf('board', bid)?.path;
+		if (!path) {
+			this.want = bid;
+			this.redraw();
+			return;
+		}
+		this.want = '';
+		if (this.file?.path === path) return;
+		/* through the tab, so going back brings you to the board you were on. A tab that is still busy opening says no: then without */
+		void this.leaf
+			.setViewState({ type: BOARD_VIEW, active: true, state: { file: path, board: bid } })
+			.catch(() => {})
+			.then(() => (this.parts && !this.want ? this.adopt(path) : undefined));
 	}
 
 	override async onOpen(): Promise<void> {
+		await super.onOpen();
 		this.contentEl.empty();
 		this.contentEl.addClass('wa', 'wa-root');
 		/* a sideways swipe scrolls the board and doesn't open a side panel. On a phone only the board itself: the bar above it opens them, like in a note */
@@ -96,6 +130,7 @@ export class BoardView extends ItemView {
 		this.contentEl.win.cancelAnimationFrame(this.frame);
 		this.lists.clear();
 		this.parts = null;
+		await super.onClose();
 		this.contentEl.empty();
 	}
 	override onResize(): void {
@@ -247,7 +282,17 @@ export class BoardView extends ItemView {
 		const x = this.parts;
 		if (!x) return;
 		const { store } = this.plugin;
+		if (this.want && store.fileOf('board', this.want)) this.show(this.want);
 		const b = this.board;
+		if (b && b.id !== this.drawn) {
+			/* another board: its own filters, and the rest of the plugin comes along when this is the tab you are on */
+			if (this.drawn) Object.assign(this.filters, noFilters());
+			this.drawn = this.bid = b.id;
+			this.app.workspace.requestSaveLayout();
+			if (this.app.workspace.getActiveViewOfType(BoardView) === this) this.plugin.setBoard(b.id);
+		}
+		const own = b && store.loaded ? store.fileOf('board', b.id) : null;
+		if (own && own !== this.file) void this.adopt(own.path);
 		this.plugin.look(this.contentEl, b);
 		/* the tab's own title follows the board's name */
 		const title = this.getDisplayText();

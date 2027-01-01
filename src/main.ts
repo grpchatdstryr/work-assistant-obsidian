@@ -1,4 +1,4 @@
-import { Plugin, TFile, addIcon, debounce, parseYaml, removeIcon } from 'obsidian';
+import { MarkdownView, Plugin, TFile, addIcon, debounce, parseYaml, removeIcon } from 'obsidian';
 import type { Menu, WorkspaceLeaf } from 'obsidian';
 import type { Board, Card } from './core/types';
 import { yaml } from './core/format';
@@ -15,6 +15,7 @@ import { DragControl } from './ui/drag';
 import type { Popup } from './ui/kit';
 import { BIBLE_ICON, BIBLE_SVG, say, toast } from './ui/kit';
 import { BOARD_VIEW, BoardView } from './ui/board';
+import { openAsBoards, openText } from './ui/boardfile';
 import { SIDE_VIEW, SideView } from './ui/side';
 import type { Prefill } from './ui/editor';
 import { BlockedAsk, CardEditor } from './ui/editor';
@@ -70,6 +71,7 @@ export default class WorkAssistantPlugin extends Plugin {
 			if (t && b && t.status === 'blocked' && !t.blockers.trim() && !this.popups.size) new BlockedAsk(this, b, t).open();
 		};
 		this.registerView(BOARD_VIEW, leaf => new BoardView(leaf, this));
+		this.register(openAsBoards(this));
 		this.registerView(SIDE_VIEW, leaf => new SideView(leaf, this));
 		this.registerHoverLinkSource(this.manifest.id, { display: this.manifest.name, defaultMod: true });
 		this.addRibbonIcon('square-kanban', 'Open Work Assistant', () => void this.openBoard());
@@ -86,7 +88,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.registerEvent(this.app.workspace.on('editor-menu', (m, ed, ctx) => {
 			if (this.board && ed.somethingSelected()) m.addItem(i => i.setTitle('Make a card from the selection').setIcon('square-kanban').onClick(() => fromSelection(this, ed, ctx.file)));
 		}));
-		this.registerEvent(this.app.workspace.on('file-menu', (m, f) => f instanceof TFile && this.fileMenu(m, f)));
+		this.registerEvent(this.app.workspace.on('file-menu', (m, f, _, leaf) => f instanceof TFile && this.fileMenu(m, f, leaf)));
 		this.app.workspace.onLayoutReady(() => void this.begin());
 	}
 	/** Tells Obsidian that our times are date and time properties. From 1.16 plugins can say so, and it only holds while the
@@ -149,8 +151,15 @@ export default class WorkAssistantPlugin extends Plugin {
 		this.store.close();
 		this.redraws.clear();
 	}
-	private fileMenu(m: Menu, f: TFile): void {
+	private fileMenu(m: Menu, f: TFile, leaf?: WorkspaceLeaf): void {
 		const what = this.store.whatIs(f.path);
+		if (what?.kind === 'board') {
+			/* the board's own tab has it in its menu already */
+			if (leaf?.view instanceof BoardView) return;
+			if (leaf?.view instanceof MarkdownView) m.addItem(i => i.setTitle('Open as a board').setIcon('square-kanban').onClick(() => void leaf.setViewState({ type: BOARD_VIEW, active: true, state: { file: f.path, board: what.id } })));
+			else m.addItem(i => i.setTitle('Open as a note').setIcon('file-text').onClick(() => void this.openNote(f.path)));
+			return;
+		}
 		if (what?.kind === 'card') m.addItem(i => i.setTitle('Open as a card').setIcon('square-kanban').onClick(() => this.openCard(what.id)));
 		else if (this.board && f.extension === 'md' && !this.store.owns(f.path)) m.addItem(i => i.setTitle('Make a card from this note').setIcon('square-kanban').onClick(() => fromNote(this, f)));
 	}
@@ -258,7 +267,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		if (!leaf) {
 			const now = workspace.getActiveViewOfType(BoardView);
 			leaf = now?.leaf ?? workspace.getLeaf('tab');
-			await leaf.setViewState({ type: BOARD_VIEW, active: true, state: { board: this.boardId } });
+			await leaf.setViewState({ type: BOARD_VIEW, active: true, state: { file: this.store.fileOf('board', this.board?.id ?? '')?.path, board: this.board?.id ?? this.boardId } });
 		}
 		await workspace.revealLeaf(leaf);
 		if (bid && leaf.view instanceof BoardView) leaf.view.show(bid);
@@ -337,7 +346,7 @@ export default class WorkAssistantPlugin extends Plugin {
 		}
 		/* never on top of the board itself */
 		const onBoard = !!this.app.workspace.getActiveViewOfType(BoardView);
-		await this.app.workspace.getLeaf(tab || onBoard ? 'tab' : false).openFile(f);
+		await openText(this.app.workspace.getLeaf(tab || onBoard ? 'tab' : false), f);
 	}
 
 	/* ---------------- popups */

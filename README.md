@@ -29,6 +29,7 @@ It is the [Work Assistant](https://github.com/grpchatdstryr/work-assistant) boar
 - **Looking back:** weekly review, wins, a daily summary, and a "What I did" report to paste anywhere.
 - **Focus:** one card, its next step, and a timer.
 - **Notes and cards link both ways:** type `[[` in a card to link a note. A click opens it in a new tab and the card waits for you. Hover it with `Ctrl` (`⌘`) to peek. Notes that link to a card show up on it.
+- **Files open as what they are:** click a board's `board.md` and the board opens. So you can link to it, pin it or bookmark it. Its tab menu has **Open as a note** for the plain text.
 - **AI helpers, if you want them:** cards keep a handoff and a trail of why things changed. The plugin itself never talks to an AI.
 
 ![A card](docs/card.png)
